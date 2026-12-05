@@ -22,6 +22,10 @@ import type { Detection, DetectorId } from "./types"
  * and lives in `SessionState` and `ContentState`. The rules themselves only
  * read: a rule that mutated state could not be replayed over a recorded session,
  * which is how thresholds get calibrated in the first place.
+ *
+ * The step's two channels are judged separately: reasoning (`restated`) and
+ * visible text (`answer-loop`). Reasoning may restate a plan in private and
+ * stay healthy; an answer that comes back unchanged is the loop itself.
  */
 
 export interface StepReport {
@@ -133,7 +137,57 @@ const restated: StepRule = {
   },
 }
 
-const STEP_RULES: readonly StepRule[] = [zeroReasoning, truncation, restated]
+/**
+ * Consecutive answers that repeat the previous answer with nothing in between.
+ *
+ * The failure this catches is the model itself, not its calls: a session — most
+ * often a sub-agent its parent keeps asking again — answers the same question
+ * in the same words, takes no tool call, and changes nothing. Every counter
+ * above stays quiet, because nothing was attempted twice and no single part
+ * bleeds: each step is a short, well-formed, individually plausible message.
+ *
+ * Two conditions make it specific instead of a "you already said that" detector:
+ *
+ *  - **No action in either step.** A tool call between the two answers means
+ *    the later one reports on new information, and the streak ends.
+ *  - **The workspace is untouched since the streak began.** `answerEpoch` is
+ *    anchored at the first answer; a verified content change re-anchors it, so
+ *    answering the same thing again after real work is not a loop.
+ *
+ * The visible-text channel carries this, not the reasoning channel: reasoning
+ * is private and restating it is normal, while a repeated *answer* is the loop.
+ *
+ * There is no call to refuse here, so the escalation is an abort: `abortAt: 5`
+ * means the fifth identical answer stops the session. A sixth would be the
+ * fifth one again, at the cost of another model turn.
+ */
+const answerLoop: StepRule = {
+  id: "answer-loop",
+  exemptInVerify: true,
+  evaluate(state, config) {
+    const streak = state.answerLoopStreak
+    const last = state.content.lastText
+    if (streak === 0 || !last) return null
+    return verdict(config, {
+      detector: "answer-loop",
+      observed: streak + 1,
+      summary: `${streak + 1} consecutive answers repeated the previous answer without acting`,
+      evidence: [
+        `this answer shares ${Math.round(last.similarity * 100)}% of its distinct 4-grams with the answer before it`,
+        `${last.chars} characters of answer, none of it new`,
+        "no tool call was made in this step or the one before it",
+        `the workspace has not changed since the first answer of this streak (epoch ${state.answerEpoch})`,
+      ],
+      actions: [
+        "Do not send this answer again: the caller already has it, and repeating it cannot change its result.",
+        "If you are blocked, name what you need from the caller in one sentence, then stop.",
+        "If work is still pending, make one tool call that changes something instead of answering.",
+      ],
+    })
+  },
+}
+
+const STEP_RULES: readonly StepRule[] = [zeroReasoning, truncation, restated, answerLoop]
 
 /**
  * Judge a finished step.
@@ -152,6 +206,12 @@ export function evaluateStep(
   if (step.partID && step.partID === state.lastStepPart) return []
   state.lastStepPart = step.partID
 
+  // Did this step act? The count is consumed here, because the answer loop is
+  // judged on "this step and the one before it changed nothing".
+  const calls = state.stepCalls
+  state.stepCalls = 0
+  state.quietSteps = calls === 0 ? state.quietSteps + 1 : 0
+
   if (step.tokens.reasoning > 0) {
     state.reasoningReported = true
     state.zeroReasoningStreak = 0
@@ -159,10 +219,28 @@ export function evaluateStep(
     state.zeroReasoningStreak += 1
   }
 
-  state.content.finishStep(
-    tunable(config, "restated", "minChars", 2048),
-    tunable(config, "restated", "similarity", 0.8),
-  )
+  state.content.finishStep({
+    reasoning: {
+      minChars: tunable(config, "restated", "minChars", 2048),
+      similarity: tunable(config, "restated", "similarity", 0.8),
+    },
+    text: {
+      minChars: tunable(config, "answer-loop", "minChars", 160),
+      similarity: tunable(config, "answer-loop", "similarity", 0.85),
+    },
+  })
+
+  // The answer streak is accounting, not a rule: it is maintained whether or
+  // not the detector is enabled, and it resets on anything that makes the
+  // repetition meaningful — an action, or a change to the workspace.
+  const answer = state.content.lastText
+  const echoed =
+    answer !== undefined &&
+    answer.repeated &&
+    state.quietSteps >= 2 &&
+    state.epoch === state.answerEpoch
+  state.answerLoopStreak = echoed ? state.answerLoopStreak + 1 : 0
+  if (!echoed) state.answerEpoch = state.epoch
 
   const detections: Detection[] = []
   for (const rule of STEP_RULES) {

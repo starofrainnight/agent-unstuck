@@ -8,7 +8,7 @@
     // Local checkout: point at the entry file.
     "/absolute/path/to/agent-unstuck/src/index.ts"
 
-    // Or, after `cd ~/.config/opencode && npm install agent-unstuck`:
+    // Or, after `cd ~/.config/opencode && npm install github:starofrainnight/agent-unstuck`:
     // "agent-unstuck"
 
     // Or with inline options, which take precedence over the JSON config files:

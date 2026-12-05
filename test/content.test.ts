@@ -170,21 +170,65 @@ test("a part rewritten from the start resets instead of double counting", () => 
   assert.equal(track.chars, 3)
 })
 
+/** The step limits the plugin uses by default, so the unit tests judge the same numbers. */
+const LIMITS = {
+  reasoning: { minChars: 2048, similarity: 0.8 },
+  text: { minChars: 160, similarity: 0.85 },
+}
+
 test("the step comparison needs material on both sides before it judges", () => {
   const content = new ContentState()
   content.pushReasoning("a short burst of reasoning")
 
   // Under the minimum: neither counted as restatement nor as progress.
-  const small = content.finishStep(2048, 0.8)
-  assert.equal(small.restated, false)
+  content.finishStep(LIMITS)
+  assert.equal(content.last?.repeated, false)
   assert.equal(content.restatedStreak, 0)
 
   // Same text again, now long enough on both sides.
   const long = "the parser rejects unclosed strings at tokeniser boundaries ".repeat(40)
   content.pushReasoning(long)
-  content.finishStep(2048, 0.8)
+  content.finishStep(LIMITS)
   content.pushReasoning(long)
-  const restated = content.finishStep(2048, 0.8)
-  assert.equal(restated.restated, true)
+  content.finishStep(LIMITS)
+  assert.equal(content.last?.repeated, true)
   assert.equal(content.restatedStreak, 1)
+})
+
+test("the answer channel is compared on its own minimum, not the reasoning one", () => {
+  const content = new ContentState()
+  // 300 characters: too short for the reasoning channel, long enough to be an answer.
+  const answer =
+    "The failure is in the tokeniser: it advances past the delimiter without recording " +
+    "the position, so every unclosed string shifts the column count for the rest of the file. " +
+    "Fixing the scanner is a two-line change in `scan()`; the parser itself is correct."
+
+  content.pushText(answer)
+  content.finishStep(LIMITS)
+  content.pushText(answer)
+  content.finishStep(LIMITS)
+
+  assert.equal(content.last?.repeated, false, "no reasoning was compared, so no restatement")
+  assert.equal(content.lastText?.repeated, true)
+  assert.ok((content.lastText?.similarity ?? 0) >= 0.85)
+})
+
+test("the answer memory survives a new turn; the reasoning memory does not", () => {
+  const content = new ContentState()
+  const answer = "the build fails because the lockfile pins an older typescript than the source needs ".repeat(3)
+
+  content.pushText(answer)
+  content.finishStep(LIMITS)
+
+  // A parent agent re-prompting a child is a new "user" message: the last
+  // answer is exactly what the next one must be compared against.
+  content.beginTurn()
+  content.pushText(answer)
+  content.finishStep(LIMITS)
+  assert.equal(content.lastText?.repeated, true)
+
+  content.reset()
+  content.pushText(answer)
+  content.finishStep(LIMITS)
+  assert.equal(content.lastText?.repeated, false, "a full reset forgets the comparison partner")
 })

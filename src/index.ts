@@ -26,8 +26,9 @@ import type { Detection, TriggerSource } from "./types"
  * failed write can never be mistaken for progress.
  *
  * Two failures have no call to refuse: a step that repeats its own content, and
- * an agent that answers a block by calling again. Both are answered with a
- * session abort, which is recorded like any other verdict.
+ * an agent that answers a block by calling again. A third has no call at all:
+ * an agent that keeps answering while acting on nothing. All three are answered
+ * with a session abort, which is recorded like any other verdict.
  *
  * Everything else is fail-open: an internal error passes the call through and is
  * logged. Blocking a healthy agent costs more than missing one loop.
@@ -212,6 +213,9 @@ export const UnstuckPlugin: Plugin = async (ctx, options = {}) => {
         if (record.ok && isProductive(record.intent)) state.everWrote = true
 
         state.calls += 1
+        // Counted per step: a step that ends with this at zero is one in which
+        // the model said something and changed nothing.
+        state.stepCalls += 1
         state.push(record)
 
         const advisory = state.pendingAdvisory
@@ -240,7 +244,10 @@ export const UnstuckPlugin: Plugin = async (ctx, options = {}) => {
             const track = state.content.track(part.id, part.type)
             const grown = track.sync(part.text, event.properties.delta)
             if (!grown) return
+            // Both channels feed the step comparison: reasoning for `restated`,
+            // the answer itself for `answer-loop`.
             if (part.type === "reasoning") state.content.pushReasoning(grown)
+            else state.content.pushText(grown)
 
             const detection = evaluateContent(config, track.observation())
             if (!detection) return
@@ -276,7 +283,18 @@ export const UnstuckPlugin: Plugin = async (ctx, options = {}) => {
           )
           if (detections.length === 0) return
 
-          for (const detection of detections) publish(state, detection, `step ${part.id}`)
+          // An abort is a different lever, so it is reported once, by the
+          // abort path, rather than twice. Everything else is a note for the
+          // next request.
+          const aborting = detections.find((detection) => detection.severity === "abort")
+          for (const detection of detections) {
+            if (detection.severity !== "abort") publish(state, detection, `step ${part.id}`)
+          }
+          if (aborting) {
+            abortSession(state, aborting.detector, aborting, aborting.summary)
+            return
+          }
+
           state.steering = [renderSteering(detections)]
           trace.record(state.id, "steering", { notes: state.steering })
           return

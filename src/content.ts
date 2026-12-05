@@ -500,37 +500,136 @@ export class ContentTrack {
   }
 }
 
-/** What one finished step's reasoning looked like, relative to the step before. */
+/** What one finished step looked like, relative to the step before. */
 export interface StepObservation {
-  /** Reasoning characters in the step that just finished. */
+  /** Characters in the channel that just finished. */
   chars: number
   /** `containment` of the previous step's distinct grams in this step's. */
   similarity: number
   /** Whether this step restated the previous step's material. */
-  restated: boolean
+  repeated: boolean
+}
+
+/**
+ * What a step is compared on: one minimum and one similarity per channel.
+ *
+ * Two channels, two settings, because the two are not the same failure.
+ * Reasoning is private scratch space that legitimately restates a heading or a
+ * plan, so it needs a lot of material before restatement means anything.
+ * Visible text is the answer itself: repeating it is the loop, and a
+ * 160-character answer that comes back unchanged carries no new information at
+ * any length.
+ */
+export interface StepLimits {
+  reasoning: { minChars: number; similarity: number }
+  text: { minChars: number; similarity: number }
+}
+
+/**
+ * The vocabulary of one step, compared with the step before it.
+ *
+ * One accumulator per channel. The three fields worth keeping distinct:
+ * `grams` (the step being generated), `previous` (what the next step is
+ * compared against) and `last` (the measurement, for evidence lines).
+ */
+class StepAccumulator {
+  private grams = new Set<string>()
+  private chars = 0
+  /** Last `GRAM_SIZE - 1` characters, so grams spanning deltas are complete. */
+  private carry = ""
+  private previous: Set<string> | undefined
+  private previousChars = 0
+  /** The most recent comparison, kept for the evidence lines of a rule. */
+  last: StepObservation | undefined
+
+  /** Fold one delta into the step in progress. */
+  push(delta: string): void {
+    this.chars += delta.length
+    if (this.grams.size >= GRAM_LIMIT) return
+    const text = this.carry + delta
+    for (let i = 0; i + GRAM_SIZE <= text.length; i++) this.grams.add(text.slice(i, i + GRAM_SIZE))
+    this.carry = text.slice(-(GRAM_SIZE - 1))
+  }
+
+  /**
+   * Close the step and compare it with the previous one.
+   *
+   * Both sides must clear `minChars`: a short answer that happens to be a
+   * subset of a long one would otherwise read as 100% containment, which is a
+   * measurement artefact rather than a repetition. `similarity: 0` disables
+   * the comparison without disabling the accounting that feeds it.
+   */
+  compare(minChars: number, similarity: number): StepObservation {
+    const chars = this.chars
+    const current = this.grams
+    const previous = this.previous
+
+    const comparable =
+      previous !== undefined &&
+      previous.size > 0 &&
+      current.size > 0 &&
+      similarity > 0 &&
+      chars >= minChars &&
+      this.previousChars >= minChars
+    const score = comparable ? containment(previous, current) : 0
+
+    this.previous = current
+    this.previousChars = chars
+    this.clearStep()
+
+    const observation: StepObservation = {
+      chars,
+      similarity: score,
+      repeated: comparable && score >= similarity,
+    }
+    this.last = observation
+    return observation
+  }
+
+  /** Drop the step in progress; keep what the next step is compared against. */
+  clearStep(): void {
+    this.grams = new Set<string>()
+    this.chars = 0
+    this.carry = ""
+  }
+
+  /** Forget everything, including the comparison partner. */
+  reset(): void {
+    this.clearStep()
+    this.previous = undefined
+    this.previousChars = 0
+    this.last = undefined
+  }
 }
 
 /**
  * Per-session content state.
  *
- * Holds two things that cannot be recomputed from the action log: the live
- * accumulators for parts that are still streaming, and the cross-step reasoning
- * comparison. Both are cleared on a new user turn — a fresh instruction makes
- * earlier stagnation an accusation about work the user just asked for.
+ * Holds three things the action log cannot reconstruct: the live accumulators
+ * for parts that are still streaming, the comparison partner for each step
+ * channel, and the cross-step streaks.
+ *
+ * A new user turn clears the step in progress and the reasoning channel, but
+ * deliberately keeps the *answer* channel: a parent agent re-prompting a stuck
+ * child produces a new "user" message, and forgetting the last answer there
+ * would hide exactly the loop this layer exists for.
  */
 export class ContentState {
   private readonly tracks = new Map<string, ContentTrack>()
-  /** Distinct grams of the step being generated. */
-  private stepGrams = new Set<string>()
-  private stepChars = 0
-  /** Last `GRAM_SIZE - 1` characters, so grams spanning deltas are complete. */
-  private carry = ""
-  private previousGrams: Set<string> | undefined
-  private previousChars = 0
-  /** Consecutive steps that restated their predecessor. */
+  private readonly reasoning = new StepAccumulator()
+  private readonly text = new StepAccumulator()
+  /** Consecutive steps that restated their predecessor's reasoning. */
   restatedStreak = 0
-  /** The most recent step's observation, for evidence lines. */
-  last: StepObservation | undefined
+
+  /** The reasoning channel's last comparison, for evidence lines. */
+  get last(): StepObservation | undefined {
+    return this.reasoning.last
+  }
+
+  /** The visible-text channel's last comparison, for evidence lines. */
+  get lastText(): StepObservation | undefined {
+    return this.text.last
+  }
 
   /** The accumulator for one part, created on first sight. */
   track(partID: string, kind: "text" | "reasoning"): ContentTrack {
@@ -553,57 +652,45 @@ export class ContentState {
 
   /** Fold reasoning text into the current step's vocabulary. */
   pushReasoning(delta: string): void {
-    this.stepChars += delta.length
-    if (this.stepGrams.size >= GRAM_LIMIT) return
-    const text = this.carry + delta
-    for (let i = 0; i + GRAM_SIZE <= text.length; i++) this.stepGrams.add(text.slice(i, i + GRAM_SIZE))
-    this.carry = text.slice(-(GRAM_SIZE - 1))
+    this.reasoning.push(delta)
+  }
+
+  /** Fold visible answer text into the current step's vocabulary. */
+  pushText(delta: string): void {
+    this.text.push(delta)
   }
 
   /**
-   * Close the current step and compare its reasoning with the previous step's.
+   * Close the current step: measure both channels against the step before.
    *
-   * @param minChars - reasoning shorter than this is not judged: a short burst
-   *   carries too little material to tell restatement from ordinary phrasing.
-   * @param similarity - containment at or above this counts as restatement.
-   *   `0` disables the measurement without disabling the accounting.
+   * Runs whether or not the rules that read it are enabled, so switching a
+   * detector on mid-session does not leave it blind for three more steps.
    */
-  finishStep(minChars: number, similarity: number): StepObservation {
-    const chars = this.stepChars
-    const current = this.stepGrams
-    const previous = this.previousGrams
-
-    const comparable =
-      previous !== undefined &&
-      previous.size > 0 &&
-      current.size > 0 &&
-      similarity > 0 &&
-      chars >= minChars &&
-      this.previousChars >= minChars
-    const score = comparable ? containment(previous, current) : 0
-    const restated = comparable && score >= similarity
-
-    this.previousGrams = current
-    this.previousChars = chars
-    this.stepGrams = new Set<string>()
-    this.stepChars = 0
-    this.carry = ""
-    this.restatedStreak = restated ? this.restatedStreak + 1 : 0
-
-    const observation: StepObservation = { chars, similarity: score, restated }
-    this.last = observation
-    return observation
+  finishStep(limits: StepLimits): void {
+    const reasoning = this.reasoning.compare(limits.reasoning.minChars, limits.reasoning.similarity)
+    this.restatedStreak = reasoning.repeated ? this.restatedStreak + 1 : 0
+    this.text.compare(limits.text.minChars, limits.text.similarity)
   }
 
-  /** Forget everything, for a new user turn. */
+  /** A new user turn: the step in progress is stale, the answer memory is not. */
+  beginTurn(): void {
+    this.tracks.clear()
+    this.reasoning.reset()
+    this.text.clearStep()
+    this.restatedStreak = 0
+  }
+
+  /**
+   * Forget everything, including what the next answer is compared against.
+   *
+   * `beginTurn` is the narrower reset the plugin uses on a new instruction.
+   * This one is for a caller that must drop the memory entirely — a replay
+   * harness starting a second pass, and the unit tests.
+   */
   reset(): void {
     this.tracks.clear()
-    this.stepGrams = new Set<string>()
-    this.stepChars = 0
-    this.carry = ""
-    this.previousGrams = undefined
-    this.previousChars = 0
+    this.reasoning.reset()
+    this.text.reset()
     this.restatedStreak = 0
-    this.last = undefined
   }
 }

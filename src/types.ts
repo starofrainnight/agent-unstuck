@@ -49,6 +49,7 @@ export type DetectorId =
   | "truncation"
   | "repetition"
   | "restated"
+  | "answer-loop"
 
 /**
  * What can end a session.

@@ -19,8 +19,9 @@ Repetition is not one phenomenon, and a guard with one granularity always has an
 | Budget burned | `reason: length`, 40K output tokens | `truncation` |
 | Same content, inside one step | 4000 characters of one sentence, repeating | `repetition` |
 | Same conclusion, reworded | three steps that re-derive the same finding | `restated` |
+| Same answer, no action | a child session re-answering after each re-prompt | `answer-loop` |
 
-The last two are not predicates over the action log — there is no action to predicate over. A
+The last three are not predicates over the action log — there is no action to predicate over. A
 step that repeats itself may not call a tool at all, and may never end. They are judged from the
 part stream instead, which is why they live in `src/step.ts` and `src/content.ts` on a second
 contract (see "Two clocks, two contracts").
@@ -41,7 +42,8 @@ collect  ->  normalize  ->  anchor  ->  threshold
 - `tool.execute.before` — decides. All detectors that can block run here, on data that is final.
 - `tool.execute.after` — accounts. Outcome, output hash, exit code, and the progress anchor.
 - `message.part.updated` — judges a step: content parts while they stream (`repetition`), and the
-  `step-finish` part when the step settles (`zero-reasoning`, `truncation`, `restated`).
+  `step-finish` part when the step settles (`zero-reasoning`, `truncation`, `restated`,
+  `answer-loop`).
 
 Blocking is a thrown error from the `before` hook; OpenCode surfaces it to the model as a tool
 error. Advisory text is appended to the tool result in `after`, which is the only channel that
@@ -79,6 +81,28 @@ be a type that lies.
 What the layers do share is the part that matters: `Detection` is the single output type, `verdict()`
 is the single place thresholds are compared, and the response layer is the single place a severity
 becomes an action.
+
+### The third clock: the answer itself
+
+Two clocks are not enough either, because a loop can be made of nothing but answers. A child session
+is re-prompted, answers the same thing, is re-prompted again, answers it again — and never calls a
+tool. On the action clock that is silence; on the part clock every message is clean. So the *answer*
+is a subject in its own right: `answer-loop` compares the visible text of consecutive steps with the
+same `containment` measure `restated` uses, on the other channel.
+
+What makes it a rule rather than a complaint is the two gates it carries, and both exist to make the
+verdict falsifiable in the same way `epoch` does for the action detectors:
+
+- **Quiet steps.** `state.stepCalls` counts executed calls per step (incremented in
+  `tool.execute.after`, consumed at `step-finish`). If either of the two answers followed an action,
+  the later one reports on something new and the streak ends.
+- **A stable epoch.** The workspace generation at the first answer of the streak is the anchor. A
+  verified content change re-anchors it, so the same answer *after real work* is not repetition.
+
+One asymmetry is deliberate and load-bearing: `beginTurn` clears the reasoning channel but keeps the
+answer channel. A parent agent re-prompting a child opens a new turn every time, so a per-turn reset
+would make `answer-loop` blind to its own target — while re-deriving a conclusion after a genuinely
+new instruction is not repetition and must stay clearable.
 
 ## The content layer, and why its numbers are what they are
 
@@ -123,8 +147,11 @@ Two implementation details are load-bearing and easy to "simplify" away:
 10. **Intent before counting.** `src/intent.ts`. `setup` is exempt from repetition counting;
     writing a diagnostic script is classified as investigation, not as progress.
 11. **State resets.** `SessionState.beginTurn` on `chat.message`; nothing persists across sessions.
+    The last answer is the single exception, anchored to the epoch — see "The third clock".
 12. **Observable.** `src/trace.ts` plus `bin/unstuck.mjs`; every verdict carries the measured
     quantity, the limit, and the evidence.
+13. **The model is judged on its own output.** `answer-loop` in `src/step.ts`, fed by the text
+    channel of `ContentState`; a loop made only of answers has no call for any other layer to see.
 
 ## Gaps closed relative to the reference implementation
 
@@ -176,8 +203,8 @@ Named so the documentation cannot drift from the code:
   Without an embedding model this needs fragile keyword heuristics; signature-based cycles and
   output hashing cover the same failures with less false-positive risk.
 - **Sub-agent prompt novelty scoring** (<30% new words). Repeated identical dispatch is caught by
-  `identical-call` (the prompt is part of the task identity), but near-identical prompts are not
-  distinguished.
+  `identical-call` (the prompt is part of the task identity), and a child that answers the same thing
+  after each re-prompt is caught by `answer-loop`, but near-identical *prompts* are not distinguished.
 - **Group-level file-exploration caps** (a 2× global cap per target set). `read-stagnation` caps the
   session-level streak; per-group caps would need a stable grouping key that has not proven
   necessary in practice.

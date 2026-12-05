@@ -83,6 +83,27 @@ export class SessionState {
    * If it never does, reasoning is unobservable and must not be judged.
    */
   reasoningReported = false
+  /**
+   * Executed tool calls in the step that is being finished.
+   *
+   * Reset at every step boundary; a step that ends with this still at zero is a
+   * step in which the model said something and changed nothing.
+   */
+  stepCalls = 0
+  /** Finished steps in a row that executed no tool call at all. */
+  quietSteps = 0
+  /**
+   * Consecutive answers that repeated the previous answer with no action in
+   * between, and no workspace change since the first of them.
+   *
+   * Survives `beginTurn` on purpose: a parent agent re-prompting a stuck child
+   * opens a new turn every time, and that is precisely when the child repeats
+   * itself. The epoch anchor is what keeps this from accusing a session that
+   * really did work in between.
+   */
+  answerLoopStreak = 0
+  /** Workspace generation at the first answer of the current streak. */
+  answerEpoch = 0
   lastStepPart = ""
   /** Notes queued for the next model request (the only channel at step level). */
   steering: string[] = []
@@ -112,6 +133,12 @@ export class SessionState {
    * A new user turn is a fresh intent: earlier stagnation says nothing about
    * what the human just asked for. Workspace generation and totals survive,
    * because the files really did change.
+   *
+   * The answer loop is the one thing that survives too, and for the same
+   * reason `history` is cleared: a caller that keeps asking the same thing is
+   * still the same task, and a child session repeating its answer after each
+   * re-prompt is the failure worth catching. It stays bounded by the epoch —
+   * real work between the answers resets it.
    */
   beginTurn(): void {
     this.history = []
@@ -122,7 +149,7 @@ export class SessionState {
     this.blockStreak = 0
     this.lastBlockedKey = ""
     this.aborted = false
-    this.content.reset()
+    this.content.beginTurn()
   }
 
   /**

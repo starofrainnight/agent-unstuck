@@ -26,6 +26,12 @@
       "abortAt": 4096,
       "tuning": { "maxPeriod": 512, "minSpanText": 256, "minSpanReasoning": 512 }
     },
-    "restated": { "adviseAt": 3, "blockAt": 0, "abortAt": 0 }
+    "restated": { "adviseAt": 3, "blockAt": 0, "abortAt": 0 },
+    "answer-loop": {
+      "adviseAt": 2,
+      "blockAt": 0,
+      "abortAt": 5,
+      "tuning": { "minChars": 160, "similarity": 0.85 }
+    }
   }
 }

@@ -50,6 +50,7 @@ export const DETECTOR_IDS: readonly DetectorId[] = [
   "truncation",
   "repetition",
   "restated",
+  "answer-loop",
 ]
 
 /**
@@ -105,6 +106,24 @@ export const DEFAULT_DETECTORS: Record<DetectorId, DetectorConfig> = {
     blockAt: 0,
     abortAt: 0,
     tuning: { minChars: 2048, similarity: 0.8 },
+  },
+  /**
+   * Cross-step repetition of the visible answer: the model says the same thing
+   * again without acting. `observed` counts consecutive identical answers, so
+   * "advise at 2, abort at 5" means the second identical answer draws a note
+   * and the fifth stops the session.
+   *
+   * Four repeats is deliberately late: nothing has been refused at that point,
+   * so an abort is the only lever and it costs the turn. `minChars` keeps
+   * "Done." and "OK" out of the count; a short answer carries too little
+   * material for containment to mean anything.
+   */
+  "answer-loop": {
+    enabled: true,
+    adviseAt: 2,
+    blockAt: 0,
+    abortAt: 5,
+    tuning: { minChars: 160, similarity: 0.85 },
   },
 }
 

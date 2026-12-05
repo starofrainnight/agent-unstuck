@@ -48,10 +48,19 @@ export function renderAdvisory(detection: Detection): string {
 /**
  * Step-level notes travel in the system prompt: at that point there is no tool
  * result to append to, and the model's next request is the only channel.
+ *
+ * The measured quantity travels with the note, as it does in a block: a model
+ * that is told "2 consecutive answers" can see how close it is to the end of
+ * the guard's patience, and an operator reading the trace can see which limit
+ * spoke.
  */
 export function renderSteering(detections: Detection[]): string {
   return detections
-    .map((detection) => `[unstuck] ${detection.summary}. ${detection.actions[0] ?? ""}`)
+    .map(
+      (detection) =>
+        `[unstuck] ${detection.summary} (${detection.detector} ${detection.observed} of ${detection.threshold}). ` +
+        `${detection.actions[0] ?? ""}`,
+    )
     .join("\n")
 }
 

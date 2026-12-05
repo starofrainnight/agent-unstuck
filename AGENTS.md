@@ -48,9 +48,14 @@ For a rule judged before a tool call (the common case):
 5. Update the detector table in `README.md` and the mapping in `docs/design.md`.
 
 For a rule judged from the step stream, the contract is deliberately different, because there is no
-call to refuse: add a `StepRule` in `src/step.ts` (see `restated`), or a content rule through
-`evaluateContent` (see `repetition`), and keep the accumulators in `src/content.ts`. If it can only
-speak after the fact, it must not claim otherwise in its summary text.
+call to refuse: add a `StepRule` in `src/step.ts` (see `restated` and `answer-loop`), or a content
+rule through `evaluateContent` (see `repetition`), and keep the accumulators in `src/content.ts`. If
+it can only speak after the fact, it must not claim otherwise in its summary text.
+
+Step rules that count anything across steps must say what resets the count, and the reset must be
+something the agent cannot fake. `answer-loop` resets on an executed tool call and on a verified
+epoch change; a streak that could be reset by an agent's own claim of progress would be a rule an
+agent can talk its way out of.
 
 ## Testing
 

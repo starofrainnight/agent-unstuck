@@ -5,7 +5,9 @@
 A loop guard for [OpenCode](https://opencode.ai). It watches the tool-call stream and intervenes
 when an agent keeps acting without learning anything new: the same command again, a new probe
 script with the same output, the twentieth read with nothing written, the `edit → build → edit`
-cycle that ends in the same failure every round.
+cycle that ends in the same failure every round. It also watches the model's own output — a step
+that repeats itself mid-stream, and an answer that comes back unchanged — because those loops have
+no call to refuse.
 
 The rule it enforces is one sentence: **if this action cannot produce information we do not
 already have, it should be questioned.**
@@ -91,25 +93,31 @@ time it has something to say.
 | `truncation` | a step ends on the length limit | immediate warning |
 | `repetition` | a step's own text or reasoning repeats at its tail | 2048 / abort at 4096 characters |
 | `restated` | consecutive steps re-derive the same reasoning | 3 / never blocks |
+| `answer-loop` | consecutive answers repeat with no tool call and no workspace change | 2 / abort at 5 |
 
 Counts include the call being decided, so "warn at 2, stop at 3" means: the second run is allowed
 with a warning, the third is refused. `repetition` counts *characters of repetition*, not actions —
-it is judged on a different clock, and its third level is an abort rather than a block.
+it is judged on a different clock, and its third level is an abort rather than a block. `answer-loop`
+counts answers: the second identical one is warned about, the fifth stops the session.
 
 Sub-agents are separate sessions and are guarded independently, which matters for the case above:
 the run that repeated 381 times was a `Sisyphus-Junior` child session, not the top-level one.
 
 ---
 
-## When the loop is inside a step
+## When the loop is not a call
 
-Everything above compares *actions*: two calls, two outputs, two tests. There is a failure class with
-nothing to compare, because the repetition happens inside one model step and the step may never end.
+Everything above compares *actions*: two calls, two outputs, two tests. Two failure classes have
+nothing to compare. One repeats *inside* a single model step, which may never end; the other repeats
+across steps as nothing but answers, with no call at all. Both are judged from the part stream, and
+neither can be answered by refusing a call.
+
+### Inside one step
+
 A model that bleeds its reasoning emits no tool call at all, so no tool-level rule can see it, and no
-step boundary arrives to judge afterwards.
-
-Two rules close that hole, ported from [dsh-loop-guard](https://github.com/MrWeiCodes/dsh-loop-guard)
-(MIT), which calibrated them against real reproductions:
+step boundary arrives to judge afterwards. Two rules close that hole, ported from
+[dsh-loop-guard](https://github.com/MrWeiCodes/dsh-loop-guard) (MIT), which calibrated them against
+real reproductions:
 
 - **`repetition`** watches a text or reasoning part as it streams and measures how many characters at
   its tail are repetition. Two ways to qualify: an exact cycle of at most 512 characters, or a
@@ -134,15 +142,36 @@ zero for every legitimate sample. The period cap is 512 rather than 64 because m
 reached a 409-character period, and a cap below the real period fails *silently*: the rule returns
 nothing, the guard stays quiet, and the turn runs until somebody aborts it by hand.
 
-### Why this one ends in an abort
+### When the loop is the answer
+
+The second class has no call and no bleed. A sub-agent is asked the same thing again, answers the
+same thing again, and calls nothing. Every message is short, well-formed and plausible on its own:
+tool counters see no repeat (nothing was attempted twice) and `repetition` sees no bleed (no part
+repeats itself), so the loop survives both.
+
+`answer-loop` compares the visible text of consecutive steps and asks whether a step says anything
+the previous one did not. Two conditions keep it from becoming a "you already said that" detector:
+
+- **No action in either step.** A tool call between the two answers means the later one reports on new
+  information, and the streak ends there.
+- **The workspace is unchanged since the streak began.** The epoch at the first answer is the anchor;
+  a verified content change re-anchors it, so the same answer after real work is not a loop.
+
+The answer memory deliberately survives a new turn. A parent agent re-prompting a stuck child opens a
+new turn every time — that is the loop's normal shape, not a rescue. Reasoning is the opposite case
+and is cleared per turn: re-deriving a conclusion after a new instruction is not repetition. The
+second identical answer draws a note; the fifth aborts (`abortAt: 5`).
+
+### Why these end in an abort, not a block
 
 A tool block cannot answer a step that is already streaming — there is no call to refuse. An advisory
 cannot either: it is delivered on the next request, and a bleeding step never makes one. The only
 lever that reaches this failure is `session.abort`, which is why `repetition` escalates to one at
-4096 repeated characters. The same lever stops an agent that answers a block by calling again: after
-6 consecutive blocks of the same action (`abortAfterBlocks`), the session is aborted instead of
-refused once more. Every abort is logged with its evidence, because an unexplained abort is
-indistinguishable from a crash.
+4096 repeated characters. `answer-loop` takes the same lever for the same reason: at five identical
+answers there is still no call to refuse, and no reason to believe the sixth will differ. The same
+lever stops an agent that answers a block by calling again: after 6 consecutive blocks of the same
+action (`abortAfterBlocks`), the session is aborted instead of refused once more. Every abort is
+logged with its evidence, because an unexplained abort is indistinguishable from a crash.
 
 ---
 
@@ -174,7 +203,9 @@ would misfire on every session.
 **A step is content, not only calls.** A call can be refused; a stream cannot. So the step-level
 rules return a verdict and are escalated by the response layer, and the content accumulators are fed
 the part's published text rather than its deltas — a shape that keeps working whether a provider
-publishes every token or only every few.
+publishes every token or only every few. A step has two channels and they are judged apart: reasoning
+may restate a plan in private (2048 characters before it counts), while an answer that comes back is
+the loop itself (160 characters is already enough).
 
 ---
 
@@ -202,6 +233,7 @@ to highest precedence:
     "read-stagnation": { "adviseAt": 12, "blockAt": 40 },
     "repetition": { "adviseAt": 4096, "abortAt": 0 },
     "restated": { "tuning": { "similarity": 0.9 } },
+    "answer-loop": { "abortAt": 0 },
     "same-output": false
   }
 }
@@ -280,8 +312,10 @@ These are design constraints, not missing features:
   restores one.
 - **No read-only blind spot.** `read` counts toward stagnation. A guard that only watches shell
   commands leaves the most-used tool as an escape hatch.
-- **No hidden state.** State is per session, cleared on a new user turn, and never persisted across
-  sessions, so a stale counter cannot accuse a fresh task.
+- **No hidden state.** State is per session and never persisted across sessions. Action counters are
+  cleared on a new user turn; the last answer is the one thing that survives it, because a re-prompted
+  child repeating itself is the failure `answer-loop` exists for — and it stays anchored to the
+  workspace epoch, so it cannot accuse a session whose files really changed.
 
 ## Deviations from the reference design
 
@@ -298,6 +332,7 @@ Decisions worth flagging, with the reason:
 | mid-stream repetition | `steer` by default, `cancel` optional | advisory, escalating to `abort` at 4096 characters | OpenCode exposes no stream cut, so abort is the only mechanism that reaches a bleeding step; advisory alone would be a promise the plugin cannot keep |
 | repeated-block fuse | — (no equivalent) | `abortAfterBlocks: 6` | a block is a tool error, and a blocked agent answers it by calling again; without a fuse the guard pays one model turn per refusal |
 | restated reasoning | `maxThinkingSteps: 3`, any call | 3 steps, `verify*` exempt | acceptance work legitimately reasons about the same deliverable repeatedly |
+| repeated answers | — (no equivalent) | warn at 2 identical answers, abort at 5, gated on "no action" and an unchanged epoch | this failure has no call to refuse and no bleed inside a part, so a threshold is the only thing that can end it; the two gates are what keep it off ordinary conversation |
 | phrase-pool thresholds | 2048 / 0.6 / 4 | same numbers, exposed as `tuning` | the calibration was done on real bleeds; guessing different numbers here would be worse than reusing theirs |
 
 ## Limits
@@ -313,6 +348,10 @@ Decisions worth flagging, with the reason:
   4096 characters, which no legitimate sample in the calibration corpus reached, but it is a real
   trade: a document that genuinely repeats a 4KB block (a fixture, a repeated table) will be cut.
   Set `repetition.abortAt: 0` to keep the detector observational.
+- `answer-loop` aborts too, at five identical answers. A session that legitimately says the same
+  thing five times without touching the workspace — a test harness being asked for the same status
+  over and over — pays for it. `abortAt: 0` makes the rule advisory-only, and `minChars` (160) keeps
+  terse acknowledgements out of the count entirely.
 - Mid-stream detection is only as timely as the host's part updates. If a provider publishes a
   part's text once at the end of the step rather than while streaming, `repetition` still fires — it
   just fires late, when the advisory has nowhere to go.
@@ -323,7 +362,7 @@ Decisions worth flagging, with the reason:
 
 ```bash
 npm install
-npm run check      # typecheck + 88 tests
+npm run check      # typecheck + 101 tests
 npm test
 ```
 
