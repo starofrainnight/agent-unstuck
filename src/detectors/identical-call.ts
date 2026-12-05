@@ -58,7 +58,7 @@ export const identicalCall: Detector = {
       evidence.push(`${state.blockStreak} earlier attempt(s) of this exact input were already blocked`)
     }
 
-    return verdict(ctx, {
+    return verdict(ctx.config, {
       detector: "identical-call",
       observed,
       summary: `identical \`${pending.tool}\` call repeated ${observed}× with no workspace change`,

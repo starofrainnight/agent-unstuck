@@ -17,8 +17,15 @@ Repetition is not one phenomenon, and a guard with one granularity always has an
 | No deliverable | 20 reads, nothing written | `read-stagnation` |
 | No reasoning | steps with zero reasoning tokens | `zero-reasoning` |
 | Budget burned | `reason: length`, 40K output tokens | `truncation` |
+| Same content, inside one step | 4000 characters of one sentence, repeating | `repetition` |
+| Same conclusion, reworded | three steps that re-derive the same finding | `restated` |
 
-Each row is a different predicate over the same action log, which is why they share one contract
+The last two are not predicates over the action log — there is no action to predicate over. A
+step that repeats itself may not call a tool at all, and may never end. They are judged from the
+part stream instead, which is why they live in `src/step.ts` and `src/content.ts` on a second
+contract (see "Two clocks, two contracts").
+
+Each action row is a different predicate over the same log, which is why they share one contract
 rather than one big detector with branches.
 
 ## The four-stage method
@@ -33,7 +40,8 @@ collect  ->  normalize  ->  anchor  ->  threshold
 
 - `tool.execute.before` — decides. All detectors that can block run here, on data that is final.
 - `tool.execute.after` — accounts. Outcome, output hash, exit code, and the progress anchor.
-- `message.part.updated` (step-finish) — judges the step, where no tool is in flight.
+- `message.part.updated` — judges a step: content parts while they stream (`repetition`), and the
+  `step-finish` part when the step settles (`zero-reasoning`, `truncation`, `restated`).
 
 Blocking is a thrown error from the `before` hook; OpenCode surfaces it to the model as a tool
 error. Advisory text is appended to the tool result in `after`, which is the only channel that
@@ -47,9 +55,52 @@ Model prose (`description`) never contributes to identity.
 progress anchor; it advances only on verified content change, so "same epoch" means "same bytes
 under test". Every counter either filters on the epoch or resets with it.
 
-**Threshold** — `src/config.ts`. Two limits per detector: `adviseAt` warns, `blockAt` stops.
-`blockAt: 0` means advisory only. All limits are configurable, and `enabled: false` switches a
-detector off cleanly rather than faking it with an unreachable number.
+**Threshold** — `src/config.ts`. Three levels per detector: `adviseAt` warns, `blockAt` refuses the
+call, `abortAt` stops the session. `0` at either of the last two means "never". All limits are
+configurable, and `enabled: false` switches a detector off cleanly rather than faking it with an
+unreachable number.
+
+`abort` is a severity, not a separate mechanism, because the question is the same one — "can this
+still produce information?" — and only the available lever differs: a call can be refused, a stream
+cannot.
+
+## Two clocks, two contracts
+
+`Detector.evaluate(ctx)` takes a `pending` action: it is asked before execution, when the call has
+not run. The content rules cannot use that contract — they are asked repeatedly while text is being
+generated, and the answer goes to the response layer rather than to a `throw`.
+
+Rather than widen `Detector` into an optional-field bag, the step layer has its own shape
+(`StepRule` in `src/step.ts`) and its own entry points (`evaluateStep`, `evaluateContent`). The split
+is the same one `dsh-loop-guard` makes between its per-call `LoopDetector` and its mid-stream
+breakers: the two are judged on different inputs at different times, and pretending otherwise would
+be a type that lies.
+
+What the layers do share is the part that matters: `Detection` is the single output type, `verdict()`
+is the single place thresholds are compared, and the response layer is the single place a severity
+becomes an action.
+
+## The content layer, and why its numbers are what they are
+
+`src/content.ts` holds the primitives; `src/step.ts` turns their measurements into verdicts.
+
+| Primitive | What it answers | Why it is shaped that way |
+|---|---|---|
+| `trailingCycle` | is the tail a verbatim repetition of one period? | exactness separates a bleed (0.92–0.99 coverage) from a markdown table (0.72) or a JSON dump (0.84) without relying on a 0.06 margin |
+| `periodicTailSpan` | how much actually repeated? | the decision rule stops at `minSpan` and would report 512 for a 20 000-character bleed |
+| `PhrasePool` | is the text recombining a small vocabulary? | a reshuffled pool has no period at any cap; coverage alone cannot tell it from a code block quoted twice, hence `minConcentration` |
+| `grams` / `containment` | does this step say anything the last step did not? | containment, not Jaccard: a stuck model appends to the previous material, and a union denominator would read that as progress |
+
+Two implementation details are load-bearing and easy to "simplify" away:
+
+- **The period cap is 512.** Measured bleeds reached a 409-character period. A cap below the real
+  period returns zero, silently — the failure mode is "the guard never fires", not "the guard is
+  wrong". `test/content.test.ts` pins both directions: a 600-character period is invisible at 512
+  and found at 1024.
+- **The trailing-run guard in front of the period loop.** Written as `new Set(template).size < 2`,
+  the "one repeated character is a divider, not a cycle" check is O(period²) per scan; measured at
+  17.6 s of CPU on a 183 760-character reasoning call, against 0.2 s for the equivalent
+  trailing-run comparison.
 
 ## Principles, and where they live
 
@@ -66,7 +117,8 @@ detector off cleanly rather than faking it with an unreachable number.
    action; after three internal errors the guard disables itself (`SELF_FUSE_AFTER`).
 7. **The error message is the intervention.** `src/response.ts` renders evidence plus an ordered
    list of alternatives, and names the allowlist entry that would unblock the action.
-8. **Two thresholds, all configurable.** `verdict()` in `src/detect.ts`.
+8. **Three levels, all configurable.** `verdict()` in `src/detect.ts`; `abort` is reserved for the
+   failures a refusal cannot reach, and is recorded like any other verdict (`state.noteAbort`).
 9. **Phase awareness.** `exemptInVerify` on `read-stagnation`; `AGENT_PHASE` parsed in `config.ts`.
 10. **Intent before counting.** `src/intent.ts`. `setup` is exempt from repetition counting;
     writing a diagnostic script is classified as investigation, not as progress.
@@ -100,6 +152,12 @@ detector off cleanly rather than faking it with an unreachable number.
   `src/detectors/`; the deferred ones are named below.
 - **Read-only tools excluded from stagnation.** `read` counts.
 - **Silent retries or model switching.** Neither exists.
+- **An abort with no record.** `abortSession` writes the cause, the measurement and the evidence to
+  the trace before it calls the client; an unexplained abort is indistinguishable from a crash.
+- **A guard that keeps refusing a loop.** The block fuse ends the session instead, because one model
+  turn per refusal is the loop with the guard paying for it.
+- **Rules that only run inside the plugin.** `test/purity.test.ts` freezes the context and walks the
+  import graph, so the rules stay replayable by a plain script.
 
 ## Threshold convention
 
@@ -123,3 +181,9 @@ Named so the documentation cannot drift from the code:
 - **Group-level file-exploration caps** (a 2× global cap per target set). `read-stagnation` caps the
   session-level streak; per-group caps would need a stable grouping key that has not proven
   necessary in practice.
+- **Offline replay of a recorded session.** `dsh-loop-guard` ships an analyzer that pushes a session
+  file through the same detector, which is how its thresholds were calibrated. Here the trace records
+  verdicts, not the action stream, so replaying "what would the guard have done at `blockAt: 4`?" is
+  not yet possible. The work is bounded — record each `ActionRecord` under an opt-in trace level, then
+  feed the log through `evaluate` — and it is the next thing to build, because every threshold above
+  is otherwise tuned by argument rather than by measurement.

@@ -1,4 +1,5 @@
-import type { ActionRecord, Detection, TriggerRecord } from "./types"
+import { ContentState } from "./content"
+import type { ActionRecord, Detection, TriggerRecord, TriggerSource } from "./types"
 
 /**
  * Actions older than this are dropped. Detection only ever looks at a trailing
@@ -62,10 +63,19 @@ export class SessionState {
   calls = 0
   blocks = 0
   advisories = 0
+  aborts = 0
   blockedAttempts = 0
   /** Consecutive blocks of the same action identity. */
   blockStreak = 0
   lastBlockedKey = ""
+  /**
+   * Set once the session has been aborted. Everything else stays silent
+   * afterwards: an aborted session cannot be helped by another verdict, and a
+   * second abort request against a stopped session is noise.
+   */
+  aborted = false
+  /** Content-level accumulators, which the action log cannot reconstruct. */
+  readonly content = new ContentState()
   triggers: TriggerRecord[] = []
   zeroReasoningStreak = 0
   /**
@@ -111,6 +121,8 @@ export class SessionState {
     this.steering = []
     this.blockStreak = 0
     this.lastBlockedKey = ""
+    this.aborted = false
+    this.content.reset()
   }
 
   /**
@@ -131,10 +143,10 @@ export class SessionState {
     return record
   }
 
-  recordTrigger(detection: Detection, label: string, seq = 0): void {
+  recordTrigger(detection: Detection, label: string): void {
     this.triggers.push({
       at: Date.now(),
-      seq,
+      seq: 0,
       detector: detection.detector,
       severity: detection.severity,
       observed: detection.observed,
@@ -144,6 +156,7 @@ export class SessionState {
     })
     if (this.triggers.length > 200) this.triggers.splice(0, this.triggers.length - 200)
     if (detection.severity === "block") this.blocks += 1
+    else if (detection.severity === "abort") this.aborts += 1
     else this.advisories += 1
   }
 
@@ -152,6 +165,29 @@ export class SessionState {
     this.blockedAttempts += 1
     this.blockStreak = record.key === this.lastBlockedKey ? this.blockStreak + 1 : 1
     this.lastBlockedKey = record.key
+  }
+
+  /**
+   * Record that the session was aborted, and why.
+   *
+   * "Why did the session stop?" is the same question as "why was my call
+   * blocked?", so both live in the same log. A silent abort would be the least
+   * maintainable thing the guard could do.
+   */
+  noteAbort(source: TriggerSource, summary: string, observed = 0, threshold = 0): void {
+    this.aborts += 1
+    this.aborted = true
+    this.triggers.push({
+      at: Date.now(),
+      seq: 0,
+      detector: source,
+      severity: "abort",
+      observed,
+      threshold,
+      summary,
+      label: "",
+    })
+    if (this.triggers.length > 200) this.triggers.splice(0, this.triggers.length - 200)
   }
 
   consumeAllowOnce(): boolean {

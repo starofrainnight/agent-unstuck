@@ -30,7 +30,7 @@ export const failureStreak: Detector = {
       evidence.push("varying the command while every attempt fails is guesswork, not diagnosis")
     }
 
-    return verdict(ctx, {
+    return verdict(ctx.config, {
       detector: "failure-streak",
       observed,
       summary: `${failed.length} consecutive failures, next action is another attempt`,

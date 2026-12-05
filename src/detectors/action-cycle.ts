@@ -36,7 +36,7 @@ export const actionCycle: Detector = {
       return `\`${match?.label ?? key}\``
     })
 
-    return verdict(ctx, {
+    return verdict(ctx.config, {
       detector: "action-cycle",
       observed: scan.rounds,
       summary: `action sequence of length ${scan.period} repeated ${scan.rounds}× with identical inputs`,

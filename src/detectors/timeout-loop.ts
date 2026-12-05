@@ -20,7 +20,7 @@ export const timeoutLoop: Detector = {
     const observed = run.length + 1
     if (observed < 2) return null
 
-    return verdict(ctx, {
+    return verdict(ctx.config, {
       detector: "timeout-loop",
       observed,
       summary: `same command has timed out ${run.length}× consecutively`,

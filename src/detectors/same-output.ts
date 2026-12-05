@@ -39,7 +39,7 @@ export const sameOutput: Detector = {
       .slice(0, 3)
       .map((subject) => `\`${subject.slice(0, 60)}\``)
 
-    return verdict(ctx, {
+    return verdict(ctx.config, {
       detector: "same-output",
       observed: matching.length,
       summary: `${matching.length} different actions returned the same output (hash ${last.outputHash})`,

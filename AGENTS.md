@@ -21,23 +21,36 @@ making real progress, and it must never let a repeat through because of a cosmet
 2. **Decide before, account after.** Blocking decisions may only use already-final data. Records are
    written after execution.
 3. **Progress means new bytes.** Only a verified content change advances the workspace generation.
-4. **Detectors are pure.** They read the action log and return a `Detection`; they never mutate
-   state, never throw, never render text.
-5. **One response layer.** Advisory-versus-block is decided in `src/detect.ts` (`verdict`), rendered
-   in `src/response.ts`. Do not throw from a detector.
-6. **Documentation matches code.** Do not describe a detector that does not exist, and do not add a
+4. **Rules are pure.** Both the action detectors and the step rules read state and return a
+   `Detection`; they never mutate state, never throw, never render text. Accounting (streaks,
+   accumulators) happens in the wiring, not in a rule.
+5. **One response layer.** Advisory, block and abort are decided in `src/detect.ts` (`verdict`) and
+   rendered in `src/response.ts`. Do not throw from a rule.
+6. **Every abort is recorded.** `abortSession` writes cause, measurement and evidence to the trace
+   before it calls the client. An abort without a record is indistinguishable from a crash.
+7. **The rules stay replayable.** The detector runtime graph imports no `node:*` module and no
+   `@opencode-ai` package. `test/purity.test.ts` enforces it; do not "just import" the filesystem or
+   the SDK into `src/detect.ts`, `src/detectors/`, `src/state.ts` or `src/content.ts`.
+8. **Documentation matches code.** Do not describe a detector that does not exist, and do not add a
    detector without a row in `README.md` and `docs/design.md`.
 
 ## Adding a detector
 
+For a rule judged before a tool call (the common case):
+
 1. Create `src/detectors/<id>.ts` exporting a `Detector`.
 2. Add the id to `DetectorId` in `src/types.ts`, to `DETECTOR_IDS` and `DEFAULT_DETECTORS` in
    `src/config.ts`, and to `BEFORE_DETECTORS` in `src/detectors/index.ts`.
-3. Return `verdict(ctx, { ... })`; include the measurement, the limit it was compared against, at
-   least two evidence lines, and actions phrased as what to do next.
+3. Return `verdict(ctx.config, { ... })`; include the measurement, the limit it was compared
+   against, at least two evidence lines, and actions phrased as what to do next.
 4. Add a unit test with a fixed history (`test/fixtures.ts`) and, if the detector can block, an
    integration test through the harness.
 5. Update the detector table in `README.md` and the mapping in `docs/design.md`.
+
+For a rule judged from the step stream, the contract is deliberately different, because there is no
+call to refuse: add a `StepRule` in `src/step.ts` (see `restated`), or a content rule through
+`evaluateContent` (see `repetition`), and keep the accumulators in `src/content.ts`. If it can only
+speak after the fact, it must not claim otherwise in its summary text.
 
 ## Testing
 
@@ -47,6 +60,10 @@ npm run check   # typecheck + tests, must be green before a change is considered
 
 Tests must encode *why* a behavior matters, not only what it does. A test that would still pass if
 the detector inverted its logic is not a test.
+
+Negative cases are not optional for the content rules: every rule that can cut a call needs a test
+showing the legitimate look-alike it must not cut (a markdown table, a JSON dump, a quoted code
+block).
 
 Prefer the harness (`test/harness.ts`) for anything involving hook wiring, `test/fixtures.ts` for
 detector logic.

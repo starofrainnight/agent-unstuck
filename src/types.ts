@@ -7,8 +7,15 @@
  * versus block" is decided in exactly one place.
  */
 
-/** Whether an agent action can produce information it does not already have. */
-export type Severity = "ok" | "advisory" | "block"
+/**
+ * How loudly the guard answers.
+ *
+ * `abort` exists because two failures cannot be answered by refusing a call:
+ * a step whose *content* is looping has no call to refuse, and a session that
+ * has been blocked repeatedly will simply try the same thing again. Both need
+ * the session stopped, which is a different lever from a tool error.
+ */
+export type Severity = "ok" | "advisory" | "block" | "abort"
 
 /**
  * What an action is *for*. Repetition is judged per intent: retrying
@@ -40,6 +47,18 @@ export type DetectorId =
   | "read-stagnation"
   | "zero-reasoning"
   | "truncation"
+  | "repetition"
+  | "restated"
+
+/**
+ * What can end a session.
+ *
+ * `block-fuse` is not a detector and has no opinion about information: it is the
+ * response layer's last resort, firing after the guard has blocked the same
+ * action over and over and the agent has kept trying it. It is named here so
+ * that every abort appears in the trigger log under its real cause.
+ */
+export type TriggerSource = DetectorId | "block-fuse"
 
 /** One executed (or attempted) tool call. The unit all detectors operate on. */
 export interface ActionRecord {
@@ -74,7 +93,7 @@ export interface ActionRecord {
 /** A detector's structured conclusion about one action. */
 export interface Detection {
   detector: DetectorId
-  severity: "advisory" | "block"
+  severity: "advisory" | "block" | "abort"
   /** Measured quantity, e.g. "3 consecutive identical calls". */
   observed: number
   /** The configured limit that `observed` was compared against. */
@@ -91,8 +110,8 @@ export interface Detection {
 export interface TriggerRecord {
   at: number
   seq: number
-  detector: DetectorId
-  severity: "advisory" | "block"
+  detector: TriggerSource
+  severity: "advisory" | "block" | "abort"
   observed: number
   threshold: number
   summary: string

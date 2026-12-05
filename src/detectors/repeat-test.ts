@@ -23,7 +23,7 @@ export const repeatTest: Detector = {
     )
     const observed = run.length + 1
 
-    return verdict(ctx, {
+    return verdict(ctx.config, {
       detector: "repeat-test",
       observed,
       summary: `test target unchanged since ${run.length} previous run(s)`,

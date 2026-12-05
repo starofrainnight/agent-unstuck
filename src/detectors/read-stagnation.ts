@@ -23,7 +23,7 @@ export const readStagnation: Detector = {
 
     const targets = [...new Set(run.map((record) => record.label))].slice(0, 3)
 
-    return verdict(ctx, {
+    return verdict(ctx.config, {
       detector: "read-stagnation",
       observed,
       variant: state.everWrote ? "afterWrite" : undefined,

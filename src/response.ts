@@ -54,3 +54,21 @@ export function renderSteering(detections: Detection[]): string {
     .map((detection) => `[unstuck] ${detection.summary}. ${detection.actions[0] ?? ""}`)
     .join("\n")
 }
+
+/**
+ * The abort notice.
+ *
+ * An abort ends the turn, so there is no tool result to attach text to and no
+ * next request in which the model would read a note. The audience is the
+ * operator: the console warning and the trace are the only places an abort can
+ * be explained, and an unexplained abort is indistinguishable from a crash.
+ */
+export function renderAbort(detection: Detection): string {
+  const lines = [
+    `session aborted: ${detection.summary}`,
+    `evidence (${detection.detector} ${detection.observed} of ${detection.threshold}):`,
+  ]
+  for (const item of detection.evidence) lines.push(`  - ${item}`)
+  lines.push(`next step for the human: ${detection.actions[0] ?? ""}`)
+  return lines.join("\n")
+}

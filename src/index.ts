@@ -6,25 +6,30 @@ import { isProductive } from "./intent"
 import { hashOutput } from "./normalize"
 import { readOutcome } from "./outcome"
 import { applyMutation, buildRecord, createMutationTracker } from "./record"
-import { renderAdvisory, renderBlock, renderSteering } from "./response"
-import { SessionStore } from "./state"
-import { evaluateStep } from "./step"
+import { renderAbort, renderAdvisory, renderBlock, renderSteering } from "./response"
+import { SessionStore, type SessionState } from "./state"
+import { evaluateContent, evaluateStep } from "./step"
 import { createTrace } from "./trace"
+import type { Detection, TriggerSource } from "./types"
 
 /**
  * agent-unstuck — stops agents that are busy going nowhere.
  *
- * The guard sits on the tool lifecycle:
+ * The guard sits on two clocks:
  *
- *   tool.execute.before  -> decide (all detectors that can block run here)
+ *   tool.execute.before  -> decide (every rule that can refuse a call runs here)
  *   tool.execute.after   -> account (outcome, output hash, progress anchor)
- *   message.part.updated -> judge the step (stagnation, truncation)
+ *   message.part.updated -> judge a step while and after it is generated
  *
  * The split is deliberate. Decisions are made only with information that is
  * already final, and accounting happens only after the action really ran, so a
  * failed write can never be mistaken for progress.
  *
- * Everything is fail-open: an internal error passes the call through and is
+ * Two failures have no call to refuse: a step that repeats its own content, and
+ * an agent that answers a block by calling again. Both are answered with a
+ * session abort, which is recorded like any other verdict.
+ *
+ * Everything else is fail-open: an internal error passes the call through and is
  * logged. Blocking a healthy agent costs more than missing one loop.
  */
 
@@ -61,13 +66,12 @@ export const UnstuckPlugin: Plugin = async (ctx, options = {}) => {
   }
 
   const publish = (
-    state: ReturnType<SessionStore["get"]>,
-    detection: NonNullable<ReturnType<typeof strongest>>,
+    state: SessionState,
+    detection: Detection,
     label: string,
-    seq: number,
   ): void => {
-    state.recordTrigger(detection, label, seq)
-    trace.record(state.id, detection.severity === "block" ? "block" : "advisory", {
+    state.recordTrigger(detection, label)
+    trace.record(state.id, detection.severity, {
       severity: detection.severity,
       detector: detection.detector,
       observed: detection.observed,
@@ -79,11 +83,57 @@ export const UnstuckPlugin: Plugin = async (ctx, options = {}) => {
     })
   }
 
+  /**
+   * Stop the session.
+   *
+   * The only lever that reaches a step which is still generating, or an agent
+   * that keeps retrying a refused call. The request is deliberately not awaited:
+   * it is an HTTP round-trip back into the server that is currently running the
+   * step being judged, and awaiting it would stall the handler on a response
+   * only that server can produce. Failures are logged, never thrown — a guard
+   * must not be the reason a session dies.
+   */
+  const abortSession = (
+    state: SessionState,
+    source: TriggerSource,
+    detection: Detection | null,
+    summary: string,
+  ): void => {
+    if (state.aborted) return
+    state.noteAbort(source, summary, detection?.observed ?? 0, detection?.threshold ?? 0)
+    trace.record(state.id, "abort", {
+      source,
+      summary,
+      observed: detection?.observed ?? 0,
+      threshold: detection?.threshold ?? 0,
+      evidence: detection?.evidence ?? [],
+    })
+    warn(detection ? renderAbort(detection) : `aborting session ${state.id}: ${summary}`)
+
+    const client = ctx.client as
+      | { session?: { abort?: (input: { path: { id: string } }) => unknown } }
+      | undefined
+    const abort = client?.session?.abort
+    if (typeof abort !== "function") {
+      warn("no client available; the session was not stopped")
+      return
+    }
+    try {
+      Promise.resolve(abort.call(client?.session, { path: { id: state.id } })).catch((error) =>
+        fail("abort", error),
+      )
+    } catch (error) {
+      fail("abort", error)
+    }
+  }
+
   const hooks: Hooks = {
     "tool.execute.before": async (hook, args) => {
       if (broken()) return
       try {
         const state = store.get(hook.sessionID, config.sessionPasses)
+        // No early return for an aborted session: if the abort took effect, no
+        // call arrives; if it did not, blocking is the only lever left.
         const record = buildRecord(state, hook.tool, hook.callID, args?.args)
 
         // An advisory that never reached a result would otherwise be delivered
@@ -110,18 +160,30 @@ export const UnstuckPlugin: Plugin = async (ctx, options = {}) => {
         if (decision.severity === "block" && !state.consumeAllowOnce()) {
           state.pending = null
           state.noteBlock(record)
-          publish(state, decision, record.label, record.seq)
+          publish(state, decision, record.label)
+
+          // The fuse: a block is a tool error, and an agent answers a tool error
+          // by calling again. Past this point the guard is the loop.
+          if (config.abortAfterBlocks > 0 && state.blockStreak >= config.abortAfterBlocks) {
+            abortSession(
+              state,
+              "block-fuse",
+              null,
+              `blocked ${state.blockStreak}× in a row on \`${record.subject.slice(0, 80)}\``,
+            )
+          }
+
           throw new Error(renderBlock(decision, config))
         }
 
         // Advisory, or a block downgraded by a session pass. The call runs and
         // the warning is attached to its result; a downgraded block is recorded
         // as an advisory so the trace matches what actually happened.
-        const delivered: typeof decision =
+        const delivered: Detection =
           decision.severity === "block" ? { ...decision, severity: "advisory" } : decision
         state.pending = record
         state.pendingAdvisory = { callID: record.callID, detection: delivered }
-        publish(state, delivered, record.label, record.seq)
+        publish(state, delivered, record.label)
       } catch (error) {
         // A thrown block is expected control flow; anything else is a bug.
         if (isBlockError(error)) throw error
@@ -167,19 +229,54 @@ export const UnstuckPlugin: Plugin = async (ctx, options = {}) => {
       try {
         if (event.type === "message.part.updated") {
           const part = event.properties.part
+
+          if (part.type === "text" || part.type === "reasoning") {
+            const state = store.get(part.sessionID, config.sessionPasses)
+            if (state.aborted) return
+
+            // The part's full text is the source of truth, not the delta: this
+            // does not depend on how a provider chunks its updates, and a part
+            // rewritten from the start (a retried attempt) resets the track.
+            const track = state.content.track(part.id, part.type)
+            const grown = track.sync(part.text, event.properties.delta)
+            if (!grown) return
+            if (part.type === "reasoning") state.content.pushReasoning(grown)
+
+            const detection = evaluateContent(config, track.observation())
+            if (!detection) return
+            if (detection.severity === "abort") {
+              abortSession(state, detection.detector, detection, detection.summary)
+              return
+            }
+            // Advisory: queued for the next request, which is the only place a
+            // note can be read. Once per repetition — the rule stays tripped
+            // until it escalates, and a thousand identical notes would train the
+            // model to ignore the channel.
+            if (!track.noted) {
+              track.noted = true
+              state.steering.push(renderSteering([detection]))
+              publish(state, detection, `part ${part.id}`)
+            }
+            return
+          }
+
           if (part.type !== "step-finish") return
 
           const state = store.get(part.sessionID, config.sessionPasses)
-          const detections = evaluateStep(state, config, {
-            partID: part.id,
-            reason: part.reason,
-            tokens: { reasoning: part.tokens.reasoning, output: part.tokens.output },
-          })
+          if (state.aborted) return
+          const detections = evaluateStep(
+            state,
+            config,
+            {
+              partID: part.id,
+              reason: part.reason,
+              tokens: { reasoning: part.tokens.reasoning, output: part.tokens.output },
+            },
+            (id, error) => fail(`step rule ${id}`, error),
+          )
           if (detections.length === 0) return
 
-          for (const detection of detections) {
-            publish(state, detection, `step ${part.id}`, 0)
-          }
+          for (const detection of detections) publish(state, detection, `step ${part.id}`)
           state.steering = [renderSteering(detections)]
           trace.record(state.id, "steering", { notes: state.steering })
           return
@@ -202,6 +299,7 @@ export const UnstuckPlugin: Plugin = async (ctx, options = {}) => {
             calls: state.calls,
             blocks: state.blocks,
             advisories: state.advisories,
+            aborts: state.aborts,
             blockedAttempts: state.blockedAttempts,
             epoch: state.epoch,
             detectors: state.triggers.reduce<Record<string, number>>((counts, trigger) => {
@@ -248,6 +346,7 @@ export const UnstuckPlugin: Plugin = async (ctx, options = {}) => {
     phase,
     trace: config.trace,
     allow: config.allow,
+    abortAfterBlocks: config.abortAfterBlocks,
   })
 
   return hooks

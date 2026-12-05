@@ -67,13 +67,28 @@ export interface VerdictInput {
 /**
  * Compare an observed count against the configured limits and decide whether
  * to say something, and how loudly.
+ *
+ * Three levels, not two: `abort` outranks `block` and exists for the failures a
+ * refused call cannot fix — see {@link VerdictInput}.
  */
-export function verdict(ctx: DetectionContext, input: VerdictInput): Detection | null {
-  const limit = ctx.config.detectors[input.detector]
+export function verdict(config: ResolvedConfig, input: VerdictInput): Detection | null {
+  const limit = config.detectors[input.detector]
   if (!limit.enabled) return null
 
   const thresholds =
     input.variant === "afterWrite" && limit.afterWrite ? limit.afterWrite : limit
+
+  if (limit.abortAt !== undefined && limit.abortAt > 0 && input.observed >= limit.abortAt) {
+    return {
+      detector: input.detector,
+      severity: "abort",
+      observed: input.observed,
+      threshold: limit.abortAt,
+      summary: input.summary,
+      evidence: input.evidence,
+      actions: input.actions,
+    }
+  }
 
   if (thresholds.blockAt > 0 && input.observed >= thresholds.blockAt) {
     return {
@@ -131,7 +146,12 @@ export function evaluate(
   return results
 }
 
-/** Blocks outrank advisories; among equals, the strongest ratio wins. */
+/** Severity ranking: an abort is louder than a block, which is louder than a note. */
+function rank(severity: Detection["severity"]): number {
+  return severity === "abort" ? 3 : severity === "block" ? 2 : 1
+}
+
+/** Aborts outrank blocks, blocks outrank advisories; among equals, the strongest ratio wins. */
 export function strongest(results: Detection[]): Detection | null {
   let best: Detection | null = null
   for (const result of results) {
@@ -139,7 +159,7 @@ export function strongest(results: Detection[]): Detection | null {
       best = result
       continue
     }
-    if (result.severity === "block" && best.severity !== "block") {
+    if (rank(result.severity) > rank(best.severity)) {
       best = result
       continue
     }

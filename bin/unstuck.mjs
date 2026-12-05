@@ -63,9 +63,13 @@ function summarize(records) {
   const summary = records.find((record) => record.kind === "summary") ?? {}
   const blocks = records.filter((record) => record.kind === "block")
   const advisories = records.filter((record) => record.kind === "advisory")
+  const aborts = records.filter((record) => record.kind === "abort")
+  const verdicts = records.filter(
+    (record) => record.kind === "block" || record.kind === "advisory" || record.kind === "abort",
+  )
   const byDetector = {}
-  for (const record of [...blocks, ...advisories]) {
-    byDetector[record.detector] = (byDetector[record.detector] ?? 0) + 1
+  for (const record of [...blocks, ...advisories, ...aborts]) {
+    byDetector[record.detector ?? record.source] = (byDetector[record.detector ?? record.source] ?? 0) + 1
   }
   return {
     session: records[0]?.session ?? "unknown",
@@ -73,9 +77,10 @@ function summarize(records) {
     blockedAttempts: summary.blockedAttempts ?? blocks.length,
     blocks: summary.blocks ?? blocks.length,
     advisories: summary.advisories ?? advisories.length,
+    aborts: summary.aborts ?? aborts.length,
     byDetector,
-    first: blocks[0] ?? advisories[0] ?? null,
-    last: blocks[blocks.length - 1] ?? null,
+    first: verdicts[0] ?? null,
+    last: verdicts[verdicts.length - 1] ?? null,
   }
 }
 
@@ -94,16 +99,19 @@ function printList(sessions, asJson) {
     console.log(`no trace files found — the guard writes them on its first trigger`)
     return
   }
-  console.log("session                          calls  blocked  advised  last trigger")
+  console.log("session                          calls  blocked  advised  aborted  last trigger")
   for (const item of summaries) {
     const last = item.last
-    const detail = last ? `${last.detector} ${last.observed}/${last.threshold}` : "-"
+    const detail = last
+      ? `${last.detector ?? last.source ?? "?"} ${last.observed ?? 0}/${last.threshold ?? 0}`
+      : "-"
     console.log(
       [
         item.session.padEnd(32).slice(0, 32),
         String(item.calls ?? "?").padStart(5),
         String(item.blocks).padStart(8),
         String(item.advisories).padStart(8),
+        String(item.aborts).padStart(8),
         ` ${detail} (${formatTime(last?.ts)})`,
       ].join(" "),
     )
@@ -130,18 +138,22 @@ function printReport(sessions, sessionID, asJson) {
   console.log(`  executed actions : ${summary.calls ?? "unknown"}`)
   console.log(`  blocked attempts : ${summary.blockedAttempts}`)
   console.log(`  advisories       : ${summary.advisories}`)
+  console.log(`  session aborts   : ${summary.aborts}`)
   const detectors = Object.entries(summary.byDetector).sort((a, b) => b[1] - a[1])
   console.log(
     `  detectors        : ${detectors.length ? detectors.map(([id, count]) => `${id}×${count}`).join(", ") : "none"}`,
   )
 
-  const events = match.records.filter((record) => record.kind === "block" || record.kind === "advisory")
+  const events = match.records.filter(
+    (record) => record.kind === "block" || record.kind === "advisory" || record.kind === "abort",
+  )
   if (events.length > 0) {
     console.log("\n  first 10 verdicts")
     for (const event of events.slice(0, 10)) {
       const severity = String(event.severity ?? event.kind)
+      const source = event.detector ?? event.source ?? "?"
       console.log(
-        `    ${formatTime(event.ts)}  ${severity.padEnd(8)} ${event.detector} ${event.observed}/${event.threshold}  ${event.summary}`,
+        `    ${formatTime(event.ts)}  ${severity.padEnd(8)} ${source} ${event.observed ?? 0}/${event.threshold ?? 0}  ${event.summary}`,
       )
       for (const line of event.evidence ?? []) console.log(`        - ${line}`)
     }

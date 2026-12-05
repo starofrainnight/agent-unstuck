@@ -4,6 +4,7 @@
   "trace": true,
   "traceDir": "~/.local/state/opencode-unstuck",
   "sessionPasses": 0,
+  "abortAfterBlocks": 6,
   "phase": "main",
   "detectors": {
     "identical-call": { "adviseAt": 2, "blockAt": 3 },
@@ -18,6 +19,13 @@
       "afterWrite": { "adviseAt": 20, "blockAt": 56 }
     },
     "zero-reasoning": { "adviseAt": 3, "blockAt": 0 },
-    "truncation": { "adviseAt": 1, "blockAt": 0 }
+    "truncation": { "adviseAt": 1, "blockAt": 0 },
+    "repetition": {
+      "adviseAt": 2048,
+      "blockAt": 0,
+      "abortAt": 4096,
+      "tuning": { "maxPeriod": 512, "minSpanText": 256, "minSpanReasoning": 512 }
+    },
+    "restated": { "adviseAt": 3, "blockAt": 0, "abortAt": 0 }
   }
 }

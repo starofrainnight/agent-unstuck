@@ -23,8 +23,16 @@ export interface CallResult {
 export interface Harness {
   readonly directory: string
   readonly sessionID: string
+  /** Session ids the guard asked the client to abort, in order. */
+  readonly aborts: string[]
   call(tool: string, args: Record<string, unknown>, result?: CallResultSpec): Promise<CallResult>
   step(reason: string, tokens: { reasoning: number; output: number }): Promise<void>
+  /**
+   * Stream a text or reasoning part. Pass the part's *accumulated* text, the way
+   * OpenCode publishes it: callers that want a delta-by-delta replay simply keep
+   * appending and re-send the whole string.
+   */
+  part(kind: "text" | "reasoning", text: string, partID?: string): Promise<void>
   turn(): Promise<void>
   event(event: unknown): Promise<void>
   systemPrompt(): Promise<string>
@@ -62,13 +70,21 @@ export async function createHarness(options: HarnessOptions = {}): Promise<Harne
 
   counter += 1
   const sessionID = options.sessionID ?? `ses_test_${counter}`
+  const aborts: string[] = []
 
   const hooks = await UnstuckPlugin(
     {
       directory,
       worktree: directory,
       project: { id: "test", worktree: directory, time: { created: 0 } },
-      client: {},
+      client: {
+        session: {
+          abort: async ({ path }: { path: { id: string } }) => {
+            aborts.push(path.id)
+            return { data: true }
+          },
+        },
+      },
       serverUrl: new URL("http://localhost:4096"),
       $: () => Promise.resolve(),
       experimental_workspace: { register: () => {} },
@@ -83,10 +99,13 @@ export async function createHarness(options: HarnessOptions = {}): Promise<Harne
 
   let calls = 0
   let parts = 0
+  /** Last text published per part, so the harness emits the delta like the host. */
+  const published = new Map<string, string>()
 
   return {
     directory,
     sessionID,
+    aborts,
     async call(tool, args, result) {
       calls += 1
       const callID = `call_${calls}`
@@ -106,6 +125,32 @@ export async function createHarness(options: HarnessOptions = {}): Promise<Harne
       }
       await hooks["tool.execute.after"]?.({ tool, sessionID, callID, args }, output)
       return { blocked: false, error: "", output: output.output }
+    },
+    async part(kind, text, partID) {
+      const id = partID ?? `prt_${kind}`
+      const previous = published.get(id) ?? ""
+      // A real host publishes the part plus the delta that produced it; a part
+      // rewritten from the start publishes no delta at all.
+      const delta = text.length > previous.length && text.startsWith(previous)
+        ? text.slice(previous.length)
+        : undefined
+      published.set(id, text)
+      await hooks.event?.({
+        event: {
+          type: "message.part.updated",
+          properties: {
+            part: {
+              id,
+              sessionID,
+              messageID: "msg_1",
+              type: kind,
+              text,
+              time: { start: 0 },
+            },
+            ...(delta === undefined ? {} : { delta }),
+          },
+        },
+      })
     },
     async step(reason, tokens) {
       parts += 1
