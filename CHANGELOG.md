@@ -44,18 +44,18 @@ in [docs/design.md](docs/design.md).
 - `answer-loop`: consecutive answers that repeat without a tool call and without a workspace change.
   Advisory at the second identical answer, abort at the fifth. Both gates are required — an executed
   call in either step, or a verified epoch change since the streak began, ends the count.
-- `renderSteering` now carries the measurement and the limit, as a block does.
 
 ### Fixed
 
 - A step-level rule configured with `abortAt` was recorded and then ignored; the severity now
   reaches `session.abort`.
-- `.tmp/` is ignored by git.
 
 ### Changed
 
 - `StepAccumulator` replaces the inline per-step vocabulary, so reasoning and the visible answer are
   measured the same way.
+- A step-level note now states the measured quantity and the limit, as a block does, instead of only
+  the summary.
 
 ## [0.1.0] - 2026-12-06
 
