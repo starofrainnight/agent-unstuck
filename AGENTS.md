@@ -33,6 +33,10 @@ making real progress, and it must never let a repeat through because of a cosmet
    the SDK into `src/detect.ts`, `src/detectors/`, `src/state.ts` or `src/content.ts`.
 8. **Documentation matches code.** Do not describe a detector that does not exist, and do not add a
    detector without a row in `README.md` and `docs/design.md`.
+9. **One home per claim.** `README.md` is the usage surface — install, defaults, configuration,
+   limits. `docs/design.md` owns the reasoning: why a threshold is that number, why a rule escalates
+   to an abort, what a live host taught the wiring. When a rationale changes, change it there and let
+   README link to the section; a second copy in README is a copy that will disagree within a month.
 
 ## Adding a detector
 

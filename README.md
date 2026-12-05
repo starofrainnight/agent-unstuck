@@ -84,6 +84,11 @@ cd ~/.config/opencode && npm install github:starofrainnight/agent-unstuck
 
 **Per project** — put the same entry in `./opencode.jsonc`, so only that repository is guarded.
 
+One version note, verified on 1.19.6: the key is `plugin` (singular), and an entry may be
+`[name, options]`. The documentation for later releases shows a `plugins` array of objects instead. A
+key the host does not recognise is ignored silently — no guard, no warning — so check this first if
+nothing loads.
+
 Restart OpenCode. The guard is on by default; you will see `[unstuck]` in a tool result the first
 time it has something to say.
 
@@ -106,10 +111,11 @@ time it has something to say.
 | `restated` | consecutive steps re-derive the same reasoning | 3 / never blocks |
 | `answer-loop` | consecutive answers repeat with no tool call and no workspace change | 2 / abort at 5 |
 
-Counts include the call being decided, so "warn at 2, stop at 3" means: the second run is allowed
-with a warning, the third is refused. `repetition` counts *characters of repetition*, not actions —
-it is judged on a different clock, and its third level is an abort rather than a block. `answer-loop`
-counts answers: the second identical one is warned about, the fifth stops the session.
+Counts include the call being decided: "warn at 2, stop at 3" means the second run is allowed with a
+warning and the third is refused. `repetition` counts *characters* and `answer-loop` counts
+*answers*, which is why their third level is an abort rather than a block — the convention, and the
+numbers that follow from it, are in
+[docs/design.md](docs/design.md#threshold-convention).
 
 Sub-agents are separate sessions and are guarded independently, which matters for the case above:
 the run that repeated 381 times was a `Sisyphus-Junior` child session, not the top-level one.
@@ -118,124 +124,38 @@ the run that repeated 381 times was a `Sisyphus-Junior` child session, not the t
 
 ## When the loop is not a call
 
-Everything above compares *actions*: two calls, two outputs, two tests. Two failure classes have
-nothing to compare. One repeats *inside* a single model step, which may never end; the other repeats
-across steps as nothing but answers, with no call at all. Both are judged from the part stream, and
-neither can be answered by refusing a call.
+Two failure classes have no call to refuse: repetition *inside* a single step, and repetition made of
+nothing but answers.
 
-### Inside one step
+- **`repetition`** measures how many characters at the tail of a text or reasoning part are that same
+  text repeating.
+- **`restated`** compares the reasoning vocabulary of consecutive steps, so a conclusion re-derived in
+  fresh words is still visible.
+- **`answer-loop`** compares the visible text of consecutive steps, gated on "no action in either
+  step" and "the workspace has not changed since the streak began".
 
-A model that bleeds its reasoning emits no tool call at all, so no tool-level rule can see it, and no
-step boundary arrives to judge afterwards. Two rules close that hole, ported from
-[dsh-loop-guard](https://github.com/MrWeiCodes/dsh-loop-guard) (MIT), which calibrated them against
-real reproductions:
-
-- **`repetition`** watches a text or reasoning part as it streams and measures how many characters at
-  its tail are repetition. Two ways to qualify: an exact cycle of at most 512 characters, or a
-  reshuffled phrase pool (≥2048 repeated characters, ≥60% coverage, ≥4 sightings per distinct line).
-- **`restated`** compares the vocabulary of consecutive steps. A model that re-derives the same
-  stalled conclusion in different words emits reasoning every step and looks productive to every
-  counter; containment of the previous step's distinct 4-grams in this step's makes it visible.
-
-Three measurements decided their shape, and they are why the rules are not "repetition ratio above
-some threshold":
-
-| Sample | Coverage ratio | Exact periodicity |
-|---|---|---|
-| 40-row markdown table | 0.72 | none |
-| log listing | 0.76 | none |
-| generated CSS rows | 0.82 | none |
-| JSON dump | 0.84 | none |
-| real bleed | 0.92–0.99 | 12–409 characters |
-
-A rule that separates those populations by 0.06 would cut legitimate output. Verbatim periodicity is
-zero for every legitimate sample. The period cap is 512 rather than 64 because measured bleeds
-reached a 409-character period, and a cap below the real period fails *silently*: the rule returns
-nothing, the guard stays quiet, and the turn runs until somebody aborts it by hand.
-
-### When the loop is the answer
-
-The second class has no call and no bleed. A sub-agent is asked the same thing again, answers the
-same thing again, and calls nothing. Every message is short, well-formed and plausible on its own:
-tool counters see no repeat (nothing was attempted twice) and `repetition` sees no bleed (no part
-repeats itself), so the loop survives both.
-
-`answer-loop` compares the visible text of consecutive steps and asks whether a step says anything
-the previous one did not. Two conditions keep it from becoming a "you already said that" detector:
-
-- **No action in either step.** A tool call between the two answers means the later one reports on new
-  information, and the streak ends there.
-- **The workspace is unchanged since the streak began.** The epoch at the first answer is the anchor;
-  a verified content change re-anchors it, so the same answer after real work is not a loop.
-
-The answer memory deliberately survives a new turn. A parent agent re-prompting a stuck child opens a
-new turn every time — that is the loop's normal shape, not a rescue. Reasoning is the opposite case
-and is cleared per turn: re-deriving a conclusion after a new instruction is not repetition. The
-second identical answer draws a note; the fifth aborts (`abortAt: 5`).
-
-### Why these end in an abort, not a block
-
-A tool block cannot answer a step that is already streaming — there is no call to refuse. An advisory
-cannot either: it is delivered on the next request, and a bleeding step never makes one. The only
-lever that reaches this failure is `session.abort`, which is why `repetition` escalates to one at
-4096 repeated characters. `answer-loop` takes the same lever for the same reason: at five identical
-answers there is still no call to refuse, and no reason to believe the sixth will differ. The same
-lever stops an agent that answers a block by calling again: after 6 consecutive blocks of the same
-action (`abortAfterBlocks`), the session is aborted instead of refused once more. Every abort is
-logged with its evidence, because an unexplained abort is indistinguishable from a crash.
+All three end in an abort rather than a block, because a streaming step has no call to refuse and a
+bleeding step never makes the request an advisory would travel on. The calibration behind the numbers
+— why exact periodicity rather than a ratio, why the period cap is 512, why containment rather than
+Jaccard — and the two gates that keep `answer-loop` off ordinary conversation are in
+[the content layer](docs/design.md#the-content-layer-and-why-its-numbers-are-what-they-are),
+[the third clock](docs/design.md#the-third-clock-the-answer-itself) and
+[why a step-level verdict ends in an abort](docs/design.md#why-a-step-level-verdict-ends-in-an-abort).
 
 ---
 
 ## How it decides
 
-**Normalize before counting.** `check_forward12.c` and `check_forward13.c` are the same action;
-so are `probe_1.py` and `probe_2.py`. Copy-paste counters in file names collapse, heredoc bodies
-become a content hash, and compiler line numbers, timings and `/tmp` paths are stripped from
-output before hashing. Without this layer, one rename resets every counter.
+Normalize before counting, anchor progress on the workspace epoch, decide before and account after,
+fail open with a fuse. The pipeline, and the failure each stage prevents, is
+[the four-stage method](docs/design.md#the-four-stage-method); the principles, mapped to the code
+that implements them, are [here](docs/design.md#principles-and-where-they-live).
 
-**Model prose is not identity.** Shell calls hash on the command only. `description` is generated
-text; including it would let an agent defeat detection by re-describing the same command.
-
-**Progress must be real.** Workspace generation (`epoch`) advances only when content verifiably
-changes. Rewriting a file with identical bytes is not progress, a failed write is not progress, and
-a `sed -i` that matches nothing is not progress. Editing through the shell is caught by the
-`file.edited` event, which is filesystem truth rather than a guess.
-
-**Before decides, after accounts.** Every blocking decision is made from already-final data. A
-call is recorded only after it ran, so a failure cannot be mistaken for progress.
-
-**Fail open, with a fuse.** If a detector throws, the call proceeds and the error is logged. After
-three internal errors the guard disables itself rather than risk blocking healthy work.
-
-**Phase awareness.** With `AGENT_PHASE=verify_*`, read-heavy acceptance work stops counting
-against stagnation. Verification *is* mostly reading; judging it with implementation thresholds
-would misfire on every session.
-
-**A step is content, not only calls.** A call can be refused; a stream cannot. So the step-level
-rules return a verdict and are escalated by the response layer, and the content accumulators are fed
-the part's published text rather than its deltas — a shape that keeps working whether a provider
-publishes every token or only every few. A step has two channels and they are judged apart: reasoning
-may restate a plan in private (2048 characters before it counts), while an answer that comes back is
-the loop itself (160 characters is already enough).
-
-**The event stream is not what the types say.** Measured against opencode 1.19.6 by logging a live
-session:
-
-| What the host does | Why it matters here |
-|---|---|
-| text streams as `message.part.delta` (`field`, `delta`) | a snapshot-only listener is blind until the step ends — which is when a bleed can no longer be stopped |
-| `message.part.updated` carries a snapshot only at a part's start and end | the snapshot is a resync, not the stream |
-| a user's prompt is the same part event, with the role only on `message.updated` | counting it makes the first repeated request look like the model repeating itself |
-
-All three were discovered this way — the guard loaded, blocked repeated calls, and stayed silent on
-every content rule until the events were logged. `test/host-contract.test.ts` pins them.
-
-**Notes travel with the request, not against it.** A step-level note is injected through
-`experimental.chat.system.transform`. The host calls that hook for *every* request it makes,
-including the title generator's, so the note is delivered on each request and cleared at the next
-`step-start` rather than consumed on first use. It also survives `chat.message`: the loops these
-rules catch usually end the turn, so the only request that can carry the note is the one a new user
-message starts. Consuming it on the first request handed it to a title model and lost it.
+One thing worth knowing before reading the wiring: the host's event stream is not what its type
+definitions suggest — text arrives as `message.part.delta`, a snapshot only at a part's start and end,
+a user's prompt carries no role on the part, and `system.transform` also fires for the title
+generator. [What a live host taught the wiring](docs/design.md#what-a-live-host-taught-the-wiring)
+records the measurements.
 
 ---
 
@@ -331,21 +251,11 @@ per session: UNSTUCK_SESSION_PASSES=1. Disable the guard: UNSTUCK_DISABLE=1.
 
 ## What it deliberately does not do
 
-These are design constraints, not missing features:
-
-- **No context compaction or rewriting.** Destroying context to break a loop costs more than the
-  loop, and hides what happened.
-- **No prompt injection with a preferred workflow.** The guard has no opinion about TDD, skills or
-  methodology. Its only message is "this action cannot teach you anything".
-- **No model switching, no silent retries.** Re-feeding a degenerate model is worse than the loop.
-- **No claims about things it did not do.** It never says a file was restored, because it never
-  restores one.
-- **No read-only blind spot.** `read` counts toward stagnation. A guard that only watches shell
-  commands leaves the most-used tool as an escape hatch.
-- **No hidden state.** State is per session and never persisted across sessions. Action counters are
-  cleared on a new user turn; the last answer is the one thing that survives it, because a re-prompted
-  child repeating itself is the failure `answer-loop` exists for — and it stays anchored to the
-  workspace epoch, so it cannot accuse a session whose files really changed.
+No context compaction or rewriting, no injected workflow, no model switching or silent retries, no
+claims about changes it did not make, no read-only blind spot, and no state that outlives a process.
+Each is a constraint with a reason rather than a missing feature: the list and the reasoning are
+[here](docs/design.md#anti-patterns-explicitly-avoided). The practical consequences — including the
+one piece of state that does survive a turn — are in [Limits](#limits).
 
 ## Deviations from the reference design
 

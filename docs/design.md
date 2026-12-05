@@ -4,9 +4,15 @@ This document maps the guard's design principles to code, so a future change can
 intent rather than against the current shape of the implementation. Everything claimed here is
 implemented; what is not implemented is listed at the end.
 
-## The four shapes of zero-information repetition
+README is the usage surface: install, defaults, configuration, limits. This file is the reasoning
+behind those defaults, and where the two overlap this one is canonical — README links here instead of
+restating a rationale it would later contradict.
 
-Repetition is not one phenomenon, and a guard with one granularity always has an escape hatch.
+## The shapes of zero-information repetition
+
+The original design named four shapes: the same action, a different action with the same result, a
+sequence in place, and no deliverable at all. Measurement added the rest, because a guard with one
+granularity always has an escape hatch.
 
 | Shape | Example | Detector |
 |---|---|---|
@@ -37,16 +43,18 @@ Every detector is the same pipeline:
 collect  ->  normalize  ->  anchor  ->  threshold
 ```
 
-**Collect** — `src/index.ts` records an `ActionRecord` per tool call. Two hooks, split by role:
+**Collect** — `src/index.ts` records an `ActionRecord` per tool call. Two hooks and two part events,
+split by role:
 
 - `tool.execute.before` — decides. All detectors that can block run here, on data that is final.
 - `tool.execute.after` — accounts. Outcome, output hash, exit code, and the progress anchor.
-- `message.part.updated` — judges a step: content parts while they stream (`repetition`), and the
-  `step-finish` part when the step settles (`zero-reasoning`, `truncation`, `restated`,
-  `answer-loop`).
-- `message.part.delta` — the actual streaming channel in opencode 1.19.6. A snapshot arrives only at
-  a part's start and end, so the content rules read both: deltas as they come, snapshots to resync
-  and to reset a part that was rewritten from the start.
+- `message.part.delta` — the streaming channel in opencode 1.19.6: one event per chunk. The content
+  rules read it as the stream (`repetition`) instead of waiting for a part to settle.
+- `message.part.updated` — a snapshot at a part's start and end, and the `step-finish` part that
+  settles a step (`zero-reasoning`, `truncation`, `restated`, `answer-loop`). Read to resync, and to
+  reset a part that was rewritten from the start.
+
+Why both part events are needed is in "What a live host taught the wiring".
 
 Blocking is a thrown error from the `before` hook; OpenCode surfaces it to the model as a tool
 error. Advisory text is appended to the tool result in `after`, which is the only channel that
@@ -83,7 +91,8 @@ be a type that lies.
 
 What the layers do share is the part that matters: `Detection` is the single output type, `verdict()`
 is the single place thresholds are compared, and the response layer is the single place a severity
-becomes an action.
+becomes text. Applying it stays in the wiring (`src/index.ts`), because only it knows which lever the
+current event can pull: a throw from `before`, or `session.abort`.
 
 ### The third clock: the answer itself
 
@@ -106,6 +115,22 @@ One asymmetry is deliberate and load-bearing: `beginTurn` clears the reasoning c
 answer channel. A parent agent re-prompting a child opens a new turn every time, so a per-turn reset
 would make `answer-loop` blind to its own target — while re-deriving a conclusion after a genuinely
 new instruction is not repetition and must stay clearable.
+
+### Why a step-level verdict ends in an abort
+
+A tool block cannot answer a step that is already streaming: there is no call to refuse. An advisory
+cannot either, because it travels on a request the bleeding step will never make. Only `session.abort`
+reaches this failure, so `repetition` escalates to one at 4 096 repeated characters and `answer-loop`
+at the fifth identical answer.
+
+The same lever covers the case where a refusal makes the loop worse: an agent that answers a block by
+calling again. After `abortAfterBlocks` consecutive blocks of the same action (6 by default) the
+session is aborted instead of refused once more — each refusal costs a model turn, and at that point
+the guard is the loop.
+
+An abort is written to the trace before the client is called: cause, measurement, evidence. An
+unexplained abort is indistinguishable from a crash, and an abort is the one verdict nobody can
+reconstruct from the conversation afterwards.
 
 ## What a live host taught the wiring
 
@@ -170,8 +195,8 @@ Two implementation details are load-bearing and easy to "simplify" away:
     writing a diagnostic script is classified as investigation, not as progress.
 11. **State resets.** `SessionState.beginTurn` on `chat.message`; nothing persists across sessions.
     The last answer is the single exception, anchored to the epoch — see "The third clock".
-12. **Observable.** `src/trace.ts` plus `bin/unstuck.mjs`; every verdict carries the measured
-    quantity, the limit, and the evidence.
+12. **Observable.** `src/trace.ts` plus `bin/unstuck.mjs`. Every verdict is logged with the measured
+    quantity, the limit and the evidence; a block or abort shows all three to the model as well.
 13. **The model is judged on its own output.** `answer-loop` in `src/step.ts`, fed by the text
     channel of `ContentState`; a loop made only of answers has no call for any other layer to see.
 
@@ -183,7 +208,7 @@ Two implementation details are load-bearing and easy to "simplify" away:
 | Fail-open without recovery or record | `fail()` logs, counts, and self-fuses; trace records every internal error | `test/scenario.test.ts` |
 | Read-only exploration uncapped | `read-stagnation` counts `read`/`grep`/`glob` as investigation | `test/detectors.test.ts` |
 | No allowlist / one-shot pass | `allow` globs, `sessionPasses`, `UNSTUCK_ALLOW` | `test/config.test.ts` |
-| State only in memory | per-session JSONL trigger log + `unstuck report` | `test/scenario.test.ts` |
+| State only in memory, so no audit trail | per-session JSONL verdict log + `unstuck report`; the state itself stays memory-resident on purpose | `test/scenario.test.ts` |
 | Detectors not individually switchable | `detectors.<id>.enabled` | `test/config.test.ts` |
 | No summary of what happened | `session.idle` summary record and CLI listing | `test/scenario.test.ts` |
 
@@ -191,8 +216,9 @@ Two implementation details are load-bearing and easy to "simplify" away:
 
 - **Compacting or rewriting context on every block.** Not implemented, and not planned: the guard
   only ever adds text.
-- **Injecting a preferred workflow** (forced TDD, forced skills). The only step-level text is one
-  sentence of stagnation evidence, consumed after a single request.
+- **Injecting a preferred workflow** (forced TDD, forced skills). The step-level text is one sentence
+  of measured evidence; it is re-sent on each request of a step and cleared at the next `step-start`.
+  That is delivery, not a workflow.
 - **Claiming actions it did not take.** No rollback language anywhere; the guard has no write path
   into the workspace.
 - **"No allowlist" as a selling point.** An unconfigurable guard is a deadlock waiting for its
