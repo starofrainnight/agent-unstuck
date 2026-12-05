@@ -61,6 +61,17 @@ Requires OpenCode 1.x (the `@opencode-ai/plugin` hook API). No runtime dependenc
 }
 ```
 
+A symlink into the config's plugin directory keeps a checkout live, which is what a working copy
+wants: edits and `git pull` take effect on the next start, with nothing to reinstall.
+
+```bash
+ln -sfn /path/to/agent-unstuck ~/.config/opencode/plugins/agent-unstuck
+```
+
+```jsonc
+{ "plugin": ["./plugins/agent-unstuck/src/index.ts"] }
+```
+
 **From GitHub** — install it next to your config, then reference it by name:
 
 ```bash
