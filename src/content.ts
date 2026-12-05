@@ -384,17 +384,32 @@ export class ContentTrack {
   }
 
   /**
+   * Append text the host streamed as a bare delta.
+   *
+   * OpenCode 1.19 publishes streaming as `message.part.delta` (`field` plus
+   * `delta`) and only sends `message.part.updated` snapshots at the start and
+   * the end of a part. Judging snapshots alone leaves the guard blind until the
+   * step is over — which is exactly when a bleed can no longer be stopped.
+   */
+  append(delta: string): void {
+    if (delta.length === 0) return
+    this.push(delta)
+  }
+
+  /**
    * Feed the part's latest state; returns the newly appended chunk.
    *
-   * `delta` is used when the host provides it and it accounts for exactly the
-   * growth, because slicing an accumulated string is not free: a part's text is
-   * rebuilt by concatenation on every update, and `slice` flattens the whole
-   * rope. On a 300 000-character part that is quadratic in updates — measured at
-   * 96 s of CPU for 160 000 updates, all of it spent copying text we already
-   * had. The delta path makes the same run linear.
+   * Used for snapshots. `delta` is used when the host provides it and it
+   * accounts for exactly the growth, because slicing an accumulated string is
+   * not free: a part's text is rebuilt by concatenation on every update, and
+   * `slice` flattens the whole rope. On a 300 000-character part that is
+   * quadratic in updates — measured at 96 s of CPU for 160 000 updates, all of it
+   * spent copying text we already had. The delta path makes the same run linear.
    *
-   * The length comparison is the safety net: if the delta does not account for
-   * the growth, the two disagree and the full text is re-read instead.
+   * The length comparison is the safety net in both directions: a delta that
+   * does not account for the growth falls back to the full text, and a snapshot
+   * shorter than what was accumulated (a retried attempt) resets the track
+   * instead of appending a duplicate.
    */
   sync(text: string, delta?: string): string {
     if (

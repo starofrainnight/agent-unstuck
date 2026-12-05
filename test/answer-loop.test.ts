@@ -40,7 +40,10 @@ test("an answer that comes back unchanged draws one note, once", async () => {
   assert.match(note, /answer-loop 2 of 2/)
   assert.match(note, /Do not send this answer again/)
 
-  // The note is consumed: a loop that gets one note per step is noise.
+  // One note, not one per request: it reaches every request of the next step
+  // and stops at that step's boundary.
+  assert.match(await h.systemPrompt(), /consecutive answers/)
+  await h.beginStep()
   assert.equal(await h.systemPrompt(), "")
 })
 
@@ -128,6 +131,20 @@ test("a new turn does not forget the last answer", async () => {
   await answerStep(h, ANSWER, 2)
 
   assert.match(await h.systemPrompt(), /2 consecutive answers/)
+})
+
+test("the note reaches the request that starts the next turn", async () => {
+  const h = await createHarness()
+
+  await answerStep(h, ANSWER, 1)
+  await h.turn()
+  await answerStep(h, ANSWER, 2)
+
+  // A loop made of answers ends the turn, so the note can only be read on a
+  // request that a new user message starts. Clearing it on `chat.message` is
+  // how this rule would fire into the void.
+  await h.turn()
+  assert.match(await h.systemPrompt(), /consecutive answers/)
 })
 
 test("acceptance work is exempt: re-describing the deliverable is the job", async () => {

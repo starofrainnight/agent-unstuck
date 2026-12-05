@@ -1,5 +1,6 @@
 import type { Hooks, Plugin } from "@opencode-ai/plugin"
 import { isAllowed, resolveConfig } from "./config"
+import type { ContentTrack } from "./content"
 import { evaluate, strongest } from "./detect"
 import { BEFORE_DETECTORS } from "./detectors"
 import { isProductive } from "./intent"
@@ -52,6 +53,7 @@ export const UnstuckPlugin: Plugin = async (ctx, options = {}) => {
   const tracker = createMutationTracker()
   const trace = createTrace(config.trace ? config.traceDir : null, warn)
   const phase = config.phase
+  const userMessages = new Set<string>()
   let failures = 0
 
   const broken = (): boolean => failures >= SELF_FUSE_AFTER
@@ -126,6 +128,50 @@ export const UnstuckPlugin: Plugin = async (ctx, options = {}) => {
     } catch (error) {
       fail("abort", error)
     }
+  }
+
+  /**
+   * Remember that a message is the user's, so its parts are never counted.
+   *
+   * A bound is required rather than optional: the set lives for the process,
+   * and a long session creates one entry per request. The cap is well above the
+   * number of messages whose parts can still be arriving.
+   */
+  const noteUserMessage = (id: string): void => {
+    userMessages.add(id)
+    if (userMessages.size <= 64) return
+    const oldest = userMessages.values().next()
+    if (!oldest.done) userMessages.delete(oldest.value)
+  }
+
+  /** Fold a chunk into the step's vocabulary, on the channel it belongs to. */
+  const feed = (state: SessionState, kind: "text" | "reasoning", text: string): void => {
+    if (kind === "reasoning") state.content.pushReasoning(text)
+    else state.content.pushText(text)
+  }
+
+  /**
+   * Judge a part that has just grown.
+   *
+   * Shared by the two ways a part grows — a streamed delta and a snapshot — so
+   * the advisory, the abort and the once-per-repetition latch cannot diverge
+   * between them.
+   */
+  const judgePart = (state: SessionState, track: ContentTrack, label: string): void => {
+    const detection = evaluateContent(config, track.observation())
+    if (!detection) return
+    if (detection.severity === "abort") {
+      abortSession(state, detection.detector, detection, detection.summary)
+      return
+    }
+    // Advisory: queued for the next request, which is the only place a note can
+    // be read. Once per repetition — the rule stays tripped until it escalates,
+    // and a thousand identical notes would train the model to ignore the
+    // channel.
+    if (track.noted) return
+    track.noted = true
+    state.steering.push(renderSteering([detection]))
+    publish(state, detection, label)
   }
 
   const hooks: Hooks = {
@@ -231,39 +277,61 @@ export const UnstuckPlugin: Plugin = async (ctx, options = {}) => {
     event: async ({ event }) => {
       if (broken()) return
       try {
+        if (event.type === "message.updated") {
+          // The only place a message's role is visible. It is needed because a
+          // user's text part travels as the same `message.part.updated` event as
+          // an assistant's, with no role on the part itself.
+          const info = event.properties.info as { id?: string; role?: string } | undefined
+          if (info?.id && info.role === "user") noteUserMessage(info.id)
+          return
+        }
+
+        const deltaEvent = asPartDelta(event)
+        if (deltaEvent) {
+          const { sessionID, messageID, partID, field, delta } = deltaEvent.properties
+          if (field !== "text" && field !== "reasoning") return
+          if (typeof delta !== "string" || delta.length === 0) return
+          if (userMessages.has(messageID)) return
+
+          const state = store.get(sessionID, config.sessionPasses)
+          if (state.aborted) return
+
+          // OpenCode's real streaming channel: one event per chunk, no snapshot.
+          const track = state.content.track(partID, field)
+          track.append(delta)
+          feed(state, field, delta)
+          judgePart(state, track, `part ${partID}`)
+          return
+        }
+
         if (event.type === "message.part.updated") {
           const part = event.properties.part
 
           if (part.type === "text" || part.type === "reasoning") {
+            // The user's prompt is not model output. Counting it would let a
+            // repeated request read as the model repeating itself.
+            if (userMessages.has(part.messageID)) return
+
             const state = store.get(part.sessionID, config.sessionPasses)
             if (state.aborted) return
 
-            // The part's full text is the source of truth, not the delta: this
-            // does not depend on how a provider chunks its updates, and a part
-            // rewritten from the start (a retried attempt) resets the track.
+            // A snapshot is authoritative and sparse — start and end of a part,
+            // and nothing in between when the deltas are flowing. It resyncs,
+            // including a part rewritten from the start (a retried attempt).
             const track = state.content.track(part.id, part.type)
             const grown = track.sync(part.text, event.properties.delta)
             if (!grown) return
-            // Both channels feed the step comparison: reasoning for `restated`,
-            // the answer itself for `answer-loop`.
-            if (part.type === "reasoning") state.content.pushReasoning(grown)
-            else state.content.pushText(grown)
+            feed(state, part.type, grown)
+            judgePart(state, track, `part ${part.id}`)
+            return
+          }
 
-            const detection = evaluateContent(config, track.observation())
-            if (!detection) return
-            if (detection.severity === "abort") {
-              abortSession(state, detection.detector, detection, detection.summary)
-              return
-            }
-            // Advisory: queued for the next request, which is the only place a
-            // note can be read. Once per repetition — the rule stays tripped
-            // until it escalates, and a thousand identical notes would train the
-            // model to ignore the channel.
-            if (!track.noted) {
-              track.noted = true
-              state.steering.push(renderSteering([detection]))
-              publish(state, detection, `part ${part.id}`)
-            }
+          if (part.type === "step-start") {
+            // The step the notes were meant for has begun. Its request already
+            // carried them (the hook runs before the request, this event after
+            // it), so anything still queued is stale.
+            const state = store.peek(part.sessionID)
+            if (state) state.steering = []
             return
           }
 
@@ -349,10 +417,15 @@ export const UnstuckPlugin: Plugin = async (ctx, options = {}) => {
         const state = store.peek(hook.sessionID)
         if (!state || state.steering.length === 0) return
 
-        // Consume the notes: a stale warning repeated on every request trains
-        // the model to ignore the channel.
-        const notes = state.steering.splice(0, state.steering.length)
-        output.system.push(notes.join("\n"))
+        // Delivered, not consumed. The host calls this hook for every request
+        // it makes, and one of them is the title generator — a small model with
+        // its own system prompt, which would otherwise eat the note for the
+        // request that matters. The note is cleared at the next step boundary
+        // (`step-start`) instead, so it reaches the main request and stops
+        // there: repeating a warning for a whole turn is what trains a model to
+        // ignore the channel.
+        output.system.push(state.steering.join("\n"))
+        trace.record(state.id, "steering-delivered", { notes: state.steering.length })
       } catch (error) {
         fail("experimental.chat.system.transform", error)
       }
@@ -376,6 +449,42 @@ export const UnstuckPlugin: Plugin = async (ctx, options = {}) => {
  */
 function isBlockError(error: unknown): boolean {
   return error instanceof Error && error.message.startsWith("unstuck stopped this call")
+}
+
+/**
+ * The streamed-chunk event, which the host emits but the V1 event surface this
+ * plugin is typed against does not declare.
+ *
+ * Verified against opencode 1.19.6 by logging a live session: `text` streamed as
+ * `message.part.delta` with `{ sessionID, messageID, partID, field, delta }`,
+ * and `message.part.updated` arrived only at a part's start and end. Reading
+ * snapshots alone made every content rule late to the bleed and blind to it
+ * mid-stream, so this event has to be handled even though it is out of type.
+ * The shape is pinned by `test/host-contract.test.ts`.
+ */
+interface PartDeltaEvent {
+  type: "message.part.delta"
+  properties: {
+    sessionID: string
+    messageID: string
+    partID: string
+    field: string
+    delta: string
+  }
+}
+
+function isPartDelta(event: unknown): event is PartDeltaEvent {
+  return (event as { type?: string } | null)?.type === "message.part.delta"
+}
+
+/**
+ * Narrow to the delta event without intersecting it with the V1 union.
+ *
+ * A type predicate would narrow the declared event union to `never` — the
+ * variant does not exist there — so the check is a plain converter instead.
+ */
+function asPartDelta(event: unknown): PartDeltaEvent | null {
+  return isPartDelta(event) ? event : null
 }
 
 export default UnstuckPlugin

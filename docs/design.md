@@ -44,6 +44,9 @@ collect  ->  normalize  ->  anchor  ->  threshold
 - `message.part.updated` — judges a step: content parts while they stream (`repetition`), and the
   `step-finish` part when the step settles (`zero-reasoning`, `truncation`, `restated`,
   `answer-loop`).
+- `message.part.delta` — the actual streaming channel in opencode 1.19.6. A snapshot arrives only at
+  a part's start and end, so the content rules read both: deltas as they come, snapshots to resync
+  and to reset a part that was rewritten from the start.
 
 Blocking is a thrown error from the `before` hook; OpenCode surfaces it to the model as a tool
 error. Advisory text is appended to the tool result in `after`, which is the only channel that
@@ -103,6 +106,25 @@ One asymmetry is deliberate and load-bearing: `beginTurn` clears the reasoning c
 answer channel. A parent agent re-prompting a child opens a new turn every time, so a per-turn reset
 would make `answer-loop` blind to its own target — while re-deriving a conclusion after a genuinely
 new instruction is not repetition and must stay clearable.
+
+## What a live host taught the wiring
+
+Three assumptions were wrong, and only a real session exposed them — the plugin loaded, the tool
+detectors worked, and every content rule stayed silent:
+
+1. **The snapshot is not the stream.** `message.part.updated` fires at a part's start and end;
+   mid-stream text arrives as `message.part.delta`. Judging snapshots alone means judging a bleed
+   after it has already ended.
+2. **A user's prompt is a text part too.** It carries no role of its own; the role lives on
+   `message.updated`. Without filtering, the prompt enters the answer channel and a repeated request
+   reads as the model repeating itself.
+3. **`system.transform` is called for more than the agent.** The title generator is a request
+   against the same session, and consuming a note there loses it. Notes are therefore delivered on
+   every request and cleared at the next `step-start`, and they are not cleared by `chat.message` —
+   the loops these rules catch end the turn, so the next request is always the start of a new one.
+
+`test/host-contract.test.ts` pins all three. The general lesson is in `AGENTS.md`: a hook signature
+is not a contract; a logged session is.
 
 ## The content layer, and why its numbers are what they are
 

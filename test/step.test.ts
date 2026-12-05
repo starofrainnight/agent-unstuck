@@ -27,7 +27,11 @@ test("zero-reasoning speaks once the count is proven observable", async () => {
   const note = await h.systemPrompt()
   assert.match(note, /\[unstuck\] 3 consecutive steps with no reasoning tokens/)
   assert.match(note, /say|state/i)
-  // The note is consumed: repeating it on every request trains the model to ignore it.
+
+  // It survives the title generator's request and stops at the next step: a
+  // note repeated for a whole turn trains the model to ignore the channel.
+  assert.match(await h.systemPrompt(), /no reasoning tokens/)
+  await h.beginStep()
   assert.equal(await h.systemPrompt(), "")
 })
 

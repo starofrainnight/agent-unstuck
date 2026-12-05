@@ -139,13 +139,18 @@ export class SessionState {
    * still the same task, and a child session repeating its answer after each
    * re-prompt is the failure worth catching. It stays bounded by the epoch —
    * real work between the answers resets it.
+   *
+   * A note queued for the next request survives as well. Clearing it here was
+   * the reason `answer-loop` could never be heard: its failure ends the turn,
+   * so the next request only ever arrives with a new user message — which
+   * wiped the note before any request could carry it. The note is cleared at
+   * the next step boundary instead, where it has been delivered.
    */
   beginTurn(): void {
     this.history = []
     this.pending = null
     this.pendingAdvisory = null
     this.zeroReasoningStreak = 0
-    this.steering = []
     this.blockStreak = 0
     this.lastBlockedKey = ""
     this.aborted = false

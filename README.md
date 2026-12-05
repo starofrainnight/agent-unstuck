@@ -207,6 +207,25 @@ publishes every token or only every few. A step has two channels and they are ju
 may restate a plan in private (2048 characters before it counts), while an answer that comes back is
 the loop itself (160 characters is already enough).
 
+**The event stream is not what the types say.** Measured against opencode 1.19.6 by logging a live
+session:
+
+| What the host does | Why it matters here |
+|---|---|
+| text streams as `message.part.delta` (`field`, `delta`) | a snapshot-only listener is blind until the step ends — which is when a bleed can no longer be stopped |
+| `message.part.updated` carries a snapshot only at a part's start and end | the snapshot is a resync, not the stream |
+| a user's prompt is the same part event, with the role only on `message.updated` | counting it makes the first repeated request look like the model repeating itself |
+
+All three were discovered this way — the guard loaded, blocked repeated calls, and stayed silent on
+every content rule until the events were logged. `test/host-contract.test.ts` pins them.
+
+**Notes travel with the request, not against it.** A step-level note is injected through
+`experimental.chat.system.transform`. The host calls that hook for *every* request it makes,
+including the title generator's, so the note is delivered on each request and cleared at the next
+`step-start` rather than consumed on first use. It also survives `chat.message`: the loops these
+rules catch usually end the turn, so the only request that can carry the note is the one a new user
+message starts. Consuming it on the first request handed it to a title model and lost it.
+
 ---
 
 ## Configuration
@@ -356,13 +375,17 @@ Decisions worth flagging, with the reason:
   part's text once at the end of the step rather than while streaming, `repetition` still fires — it
   just fires late, when the advisory has nowhere to go.
 - Per-session state is memory-resident and bounded (32 sessions × 400 actions, 16 content parts).
-  Nothing survives a restart, on purpose.
+  Nothing survives a restart, on purpose. One consequence: `answer-loop`'s cross-turn memory spans
+  turns of one process, not separate `opencode run` invocations — a sub-agent loop happens inside a
+  running server, which is the case it was built for.
+- A queued note is also visible to the title-generator request, which is a small model with its own
+  system prompt. It costs a few tokens and never consumes the note.
 
 ## Development
 
 ```bash
 npm install
-npm run check      # typecheck + 101 tests
+npm run check      # typecheck + 107 tests
 npm test
 ```
 

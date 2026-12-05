@@ -73,6 +73,11 @@ block).
 Prefer the harness (`test/harness.ts`) for anything involving hook wiring, `test/fixtures.ts` for
 detector logic.
 
+The harness mimics opencode 1.19.6, and `test/host-contract.test.ts` is where that claim is checked:
+delta streaming, snapshot sparsity, the user-role filter, and note delivery. A hook signature is not
+a contract — a live session is. If event handling changes, log a real session before believing the
+tests, then pin what you learned there.
+
 ## Style
 
 - TypeScript, ES modules, no runtime dependencies (Node built-ins only).

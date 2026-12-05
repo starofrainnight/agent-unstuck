@@ -28,11 +28,18 @@ export interface Harness {
   call(tool: string, args: Record<string, unknown>, result?: CallResultSpec): Promise<CallResult>
   step(reason: string, tokens: { reasoning: number; output: number }): Promise<void>
   /**
-   * Stream a text or reasoning part. Pass the part's *accumulated* text, the way
-   * OpenCode publishes it: callers that want a delta-by-delta replay simply keep
-   * appending and re-send the whole string.
+   * Stream a text or reasoning part the way OpenCode 1.19 does: one
+   * `message.part.delta` per chunk, then a `message.part.updated` snapshot.
+   * Callers pass the part's *accumulated* text.
    */
   part(kind: "text" | "reasoning", text: string, partID?: string): Promise<void>
+  /** Stream a chunk with no snapshot — the host's steady state. */
+  delta(kind: "text" | "reasoning", text: string, partID?: string): Promise<void>
+  /** Emit a `message.updated` event, which is the only carrier of a role. */
+  message(role: "user" | "assistant", messageID?: string): Promise<void>
+  /** Open a new step, the boundary at which queued notes go stale. */
+  beginStep(): Promise<void>
+  /** Start a turn whose parts belong to `messageID`. */
   turn(): Promise<void>
   event(event: unknown): Promise<void>
   systemPrompt(): Promise<string>
@@ -101,6 +108,60 @@ export async function createHarness(options: HarnessOptions = {}): Promise<Harne
   let parts = 0
   /** Last text published per part, so the harness emits the delta like the host. */
   const published = new Map<string, string>()
+  let role: "user" | "assistant" = "assistant"
+  let messageID = "msg_1"
+
+  /**
+   * Emit a raw event.
+   *
+   * The V1 event union this plugin is typed against lags the host: streaming
+   * arrives as `message.part.delta`, and `message.updated` carries `sessionID`,
+   * neither of which the union declares. The shapes are pinned by the tests in
+   * `test/host-contract.test.ts`, so the cast is the only thing being bypassed.
+   */
+  const emit = async (event: unknown): Promise<void> => {
+    await hooks.event?.({ event: event as never })
+  }
+
+  const stream = async (
+    kind: "text" | "reasoning",
+    text: string,
+    partID?: string,
+  ): Promise<void> => {
+    const id = partID ?? `prt_${kind}`
+    const previous = published.get(id) ?? ""
+    // A real host emits a delta only while the text grows from its last state;
+    // a part rewritten from the start publishes a snapshot with no delta.
+    const grew = text.length > previous.length && text.startsWith(previous)
+    published.set(id, text)
+
+    if (grew) {
+      await emit({
+        type: "message.part.delta",
+        properties: {
+          sessionID,
+          messageID,
+          partID: id,
+          field: kind,
+          delta: text.slice(previous.length),
+        },
+      })
+    }
+
+    await emit({
+      type: "message.part.updated",
+      properties: {
+        part: {
+          id,
+          sessionID,
+          messageID,
+          type: kind,
+          text,
+          time: { start: 0 },
+        },
+      },
+    })
+  }
 
   return {
     directory,
@@ -127,46 +188,54 @@ export async function createHarness(options: HarnessOptions = {}): Promise<Harne
       return { blocked: false, error: "", output: output.output }
     },
     async part(kind, text, partID) {
+      await stream(kind, text, partID)
+    },
+    async delta(kind, text, partID) {
       const id = partID ?? `prt_${kind}`
-      const previous = published.get(id) ?? ""
-      // A real host publishes the part plus the delta that produced it; a part
-      // rewritten from the start publishes no delta at all.
-      const delta = text.length > previous.length && text.startsWith(previous)
-        ? text.slice(previous.length)
-        : undefined
-      published.set(id, text)
-      await hooks.event?.({
-        event: {
-          type: "message.part.updated",
-          properties: {
-            part: {
-              id,
-              sessionID,
-              messageID: "msg_1",
-              type: kind,
-              text,
-              time: { start: 0 },
-            },
-            ...(delta === undefined ? {} : { delta }),
-          },
+      // Deltas are the host's own record of what it streamed; the later
+      // snapshot must agree with them, so the harness keeps the ledger too.
+      published.set(id, (published.get(id) ?? "") + text)
+      await emit({
+        type: "message.part.delta",
+        properties: {
+          sessionID,
+          messageID,
+          partID: id,
+          field: kind,
+          delta: text,
+        },
+      })
+    },
+    async message(next, id) {
+      role = next
+      if (id) messageID = id
+      await emit({
+        type: "message.updated",
+        properties: { sessionID, info: { id: messageID, role } },
+      })
+    },
+    async beginStep() {
+      parts += 1
+      await emit({
+        type: "message.part.updated",
+        properties: {
+          part: { id: `prt_start_${parts}`, sessionID, messageID, type: "step-start" },
         },
       })
     },
     async step(reason, tokens) {
       parts += 1
-      await hooks.event?.({
-        event: {
-          type: "message.part.updated",
-          properties: {
-            part: {
-              id: `prt_${parts}`,
-              sessionID,
-              messageID: "msg_1",
-              type: "step-finish",
-              reason,
-              cost: 0,
-              tokens: { input: 0, output: tokens.output, reasoning: tokens.reasoning, cache: { read: 0, write: 0 } },
-            },
+      await emit({
+        type: "message.part.updated",
+        properties: {
+          part: {
+            id: `prt_${parts}`,
+            sessionID,
+            messageID,
+            type: "step-finish",
+            reason,
+            cost: 0,
+            tokens: { input: 0, output: tokens.output, reasoning: tokens.reasoning, cache: { read: 0, write: 0 } },
           },
         },
       })
@@ -174,8 +243,8 @@ export async function createHarness(options: HarnessOptions = {}): Promise<Harne
     async turn() {
       await hooks["chat.message"]?.({ sessionID }, { message: {} as never, parts: [] })
     },
-    async event(event) {
-      await hooks.event?.({ event: event as never })
+    async event(next) {
+      await emit(next)
     },
     async systemPrompt() {
       const output = { system: [] as string[] }
