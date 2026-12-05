@@ -306,7 +306,7 @@ Decisions worth flagging, with the reason:
 
 ```bash
 npm install
-npm run check      # typecheck + 107 tests
+npm run check      # typecheck + 111 tests
 npm test
 ```
 
@@ -314,11 +314,36 @@ Layout: `src/index.ts` wires hooks; `src/detect.ts` defines the action-detector 
 `src/detectors/` holds one file per granularity; `src/step.ts` holds the step-level rules;
 `src/content.ts` holds the content primitives and their accumulators; `src/normalize.ts` and
 `src/state.ts` are the shared substrate. `docs/design.md` maps every design principle to the code
-that implements it.
+that implements it; [docs/index.md](docs/index.md) lists the documentation.
 
 The rules must stay reusable outside the plugin: `test/purity.test.ts` drives every detector against
 a deeply frozen context (a write throws) and walks the runtime import graph, so a `node:` or SDK
 import added one hop away fails the suite instead of breaking a consumer that does not exist yet.
+
+## Versioning
+
+This project follows [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html). The version is
+declared in `package.json`, every released version is tagged `v<version>` in git, and
+[CHANGELOG.md](CHANGELOG.md) records each change under the version that introduced it, in
+[Keep a Changelog](https://keepachangelog.com/en/1.1.0/) form.
+
+The public API here is not a function signature. It is what an operator depends on: the plugin entry
+point and the hooks it attaches, the configuration keys and their defaults, the detector ids, and the
+severity a given repeat produces.
+
+| Part | Bump it when |
+|---|---|
+| MAJOR | a config key, detector id or documented default is removed or renamed, or a repeat that was only advised now blocks (or one that blocked now aborts) — anything an operator has to respond to |
+| MINOR | a detector, tuning knob, environment variable or CLI flag is added, or a default threshold is retuned within the same severity mapping |
+| PATCH | a fix that makes documented behaviour true, a message or trace-field change, a performance fix, or a documentation fix with no behavioural effect |
+
+While the major version is `0`, the minor number carries what MAJOR carries after 1.0: a `0.x` release
+may change configuration, and `0.x.y` stays backward compatible. The changelog entry says which it is,
+so a reader does not have to infer it from the diff.
+
+The bump is part of the change, not a step after it. The commit that alters behaviour carries the new
+`package.json` version and its `CHANGELOG.md` entry together. Work that is merged but not released sits
+under `[Unreleased]`; releasing moves it under a dated version heading and tags that commit.
 
 ## Credits
 

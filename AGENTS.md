@@ -37,6 +37,11 @@ making real progress, and it must never let a repeat through because of a cosmet
    limits. `docs/design.md` owns the reasoning: why a threshold is that number, why a rule escalates
    to an abort, what a live host taught the wiring. When a rationale changes, change it there and let
    README link to the section; a second copy in README is a copy that will disagree within a month.
+10. **Documents move together.** A claim lives in more than one place by design — a default threshold
+   is in `README.md`, in `examples/unstuck.json` and in the argument inside `docs/design.md`; a
+   behaviour change belongs in `CHANGELOG.md` too. Changing one and not the others is an incomplete
+   change, not a smaller one. The table under [Documentation](#documentation) says which surface each
+   kind of change reaches.
 
 ## Adding a detector
 
@@ -60,6 +65,27 @@ Step rules that count anything across steps must say what resets the count, and 
 something the agent cannot fake. `answer-loop` resets on an executed tool call and on a verified
 epoch change; a streak that could be reset by an agent's own claim of progress would be a rule an
 agent can talk its way out of.
+
+## Documentation
+
+Five surfaces, one story. `README.md` says how to use it, `docs/design.md` says why it is shaped that
+way, `docs/index.md` says what exists, `CHANGELOG.md` says what changed and when, and this file says
+what a change must preserve.
+
+| When you change | Also update |
+|---|---|
+| a default threshold | the detector table in `README.md`, `examples/unstuck.json` if the key appears there, and the argument in `docs/design.md` if the reasoning behind the number moved |
+| a detector or a step rule | `README.md` table, `docs/design.md` mapping, `CHANGELOG.md`, and the checklist above |
+| a configuration key or an environment variable | `README.md` configuration section and variable table, `examples/unstuck.json`, the doc comment in `src/config.ts` |
+| anything an operator can observe | `CHANGELOG.md` under `[Unreleased]`, plus a version bump per [`README.md#versioning`](README.md#versioning) |
+| a document: add, rename, split, remove | `docs/index.md` |
+| a heading that another document links to | the link, in the same edit — anchors break silently |
+
+`test/docs.test.ts` enforces the mechanical half: every local link resolves, every `#anchor` names a
+real heading, every file in `docs/` is listed in the index, and every detector id appears in both
+`README.md` and `docs/design.md`. The other half is not mechanisable — when you change a claim, grep
+the noun you changed across `README.md docs AGENTS.md examples CHANGELOG.md` before calling the change
+done.
 
 ## Testing
 

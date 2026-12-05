@@ -20,6 +20,9 @@ granularity always has an escape hatch.
 | Same action, same output after edits | command repeats, output byte-identical | `identical-call` (output evidence) |
 | Different action, same thing | `check1.py`, `check2.py`, `check3.py`, one error | `same-output` |
 | Sequence in place | `edit → build` × 6, same failure | `action-cycle` |
+| Same test, unchanged code | `npm test` × 3 with no edit in between | `repeat-test` |
+| Same command, same timeout | a hanging build retried until the clock runs out | `timeout-loop` |
+| Different commands, same failure | three fixes, three failures, no new information | `failure-streak` |
 | No deliverable | 20 reads, nothing written | `read-stagnation` |
 | No reasoning | steps with zero reasoning tokens | `zero-reasoning` |
 | Budget burned | `reason: length`, 40K output tokens | `truncation` |
