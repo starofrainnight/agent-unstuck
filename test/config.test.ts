@@ -1,0 +1,124 @@
+import assert from "node:assert/strict"
+import { test } from "node:test"
+import { createHarness } from "./harness"
+
+const COMMAND = "npm run build"
+
+test("an allowlisted action is never judged", async () => {
+  const h = await createHarness({ config: { allow: ["bash:npm run build*"] } })
+
+  for (let attempt = 0; attempt < 8; attempt++) {
+    const result = await h.call("bash", { command: COMMAND }, { output: "same" })
+    assert.equal(result.blocked, false)
+    assert.doesNotMatch(result.output, /\[unstuck\]/)
+  }
+})
+
+test("a detector can be switched off instead of punished with a huge threshold", async () => {
+  const h = await createHarness({ config: { detectors: { "identical-call": false } } })
+
+  for (let attempt = 0; attempt < 6; attempt++) {
+    const result = await h.call("bash", { command: COMMAND }, { output: "same" })
+    assert.equal(result.blocked, false)
+  }
+})
+
+test("thresholds are configurable per detector", async () => {
+  const h = await createHarness({
+    config: { detectors: { "identical-call": { adviseAt: 4, blockAt: 5 } } },
+  })
+
+  const results = []
+  for (let attempt = 0; attempt < 5; attempt++) {
+    results.push(await h.call("bash", { command: COMMAND }, { output: "same" }))
+  }
+
+  assert.equal(results[2]?.blocked, false, "the third call is below the configured limit")
+  assert.equal(results[3]?.blocked, false, "the fourth call only warns")
+  assert.match(results[3]?.output ?? "", /\[unstuck\]/)
+  assert.equal(results[4]?.blocked, true)
+})
+
+test("one session pass downgrades the first block to a warning", async () => {
+  const h = await createHarness({ config: { sessionPasses: 1 } })
+
+  const first = await h.call("bash", { command: COMMAND }, { output: "same" })
+  const second = await h.call("bash", { command: COMMAND }, { output: "same" })
+  const third = await h.call("bash", { command: COMMAND }, { output: "same" })
+  const fourth = await h.call("bash", { command: COMMAND }, { output: "same" })
+
+  assert.equal(first.blocked, false)
+  assert.equal(second.blocked, false)
+  assert.equal(third.blocked, false, "the pass is spent here")
+  assert.match(third.output, /\[unstuck\]/)
+  assert.equal(fourth.blocked, true, "the pass is gone")
+})
+
+test("UNSTUCK_DISABLE switches the guard off entirely", async () => {
+  const h = await createHarness({ env: { UNSTUCK_DISABLE: "1" } })
+  for (let attempt = 0; attempt < 6; attempt++) {
+    const result = await h.call("bash", { command: COMMAND }, { output: "same" })
+    assert.equal(result.blocked, false)
+  }
+})
+
+test("verification phase tolerates read-heavy work", async () => {
+  const h = await createHarness({ config: { phase: "verify" } })
+
+  for (let index = 0; index < 30; index++) {
+    const result = await h.call(
+      "read",
+      { filePath: `/repo/file_${index}.ts` },
+      { output: `contents ${index}` },
+    )
+    assert.equal(result.blocked, false)
+  }
+})
+
+test("AGENT_PHASE is honored without any config file", async () => {
+  const h = await createHarness({ env: { AGENT_PHASE: "verify_2" } })
+  for (let index = 0; index < 30; index++) {
+    const result = await h.call("read", { filePath: `/repo/x_${index}.ts` }, { output: `c${index}` })
+    assert.equal(result.blocked, false)
+  }
+})
+
+test("a malformed config file falls back to defaults and says so", async () => {
+  const warnings: string[] = []
+  const original = console.warn
+  console.warn = (message: string) => warnings.push(String(message))
+  try {
+    const h = await createHarness({ rawConfig: "{ not json" })
+    const third = await h.call("bash", { command: COMMAND }, { output: "same" })
+    await h.call("bash", { command: COMMAND }, { output: "same" })
+    const blocked = await h.call("bash", { command: COMMAND }, { output: "same" })
+    assert.equal(third.blocked, false)
+    assert.equal(blocked.blocked, true, "defaults still guard")
+    assert.ok(
+      warnings.some((message) => message.includes("ignoring")),
+      "the operator is told the file was ignored",
+    )
+  } finally {
+    console.warn = original
+  }
+})
+
+test("allowlist patterns are anchored globs", async () => {
+  const h = await createHarness({ config: { allow: ["bash:*git status*"] } })
+  for (let attempt = 0; attempt < 6; attempt++) {
+    const result = await h.call("bash", { command: "cd /repo && git status --short" }, {
+      output: "clean",
+    })
+    assert.equal(result.blocked, false)
+  }
+})
+
+test("an anchored pattern does not silently match compound commands", async () => {
+  const h = await createHarness({ config: { allow: ["bash:git status*"] } })
+  const results = []
+  for (let attempt = 0; attempt < 4; attempt++) {
+    results.push(await h.call("bash", { command: "cd /repo && git status" }, { output: "clean" }))
+  }
+  assert.equal(results[0]?.blocked, false)
+  assert.equal(results[2]?.blocked, true)
+})

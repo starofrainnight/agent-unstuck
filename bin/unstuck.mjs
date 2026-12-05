@@ -1,0 +1,163 @@
+#!/usr/bin/env node
+/**
+ * Reads the trigger log agent-unstuck writes, so "why was I blocked?" has an
+ * answer after the fact. Black-box enforcement cannot be maintained.
+ *
+ *   unstuck                       list sessions
+ *   unstuck report <sessionID>    explain one session
+ *   unstuck --dir <path>          override the trace directory
+ *   unstuck --json                machine-readable output
+ */
+
+import { existsSync, readFileSync, readdirSync } from "node:fs"
+import { homedir } from "node:os"
+import { join } from "node:path"
+
+function defaultDir() {
+  const stateHome = process.env.XDG_STATE_HOME || join(homedir(), ".local", "state")
+  return join(stateHome, "opencode-unstuck")
+}
+
+function parseArgs(argv) {
+  const result = { command: "list", session: "", dir: defaultDir(), json: false }
+  const rest = []
+  for (let i = 0; i < argv.length; i++) {
+    const arg = argv[i]
+    if (arg === "--dir") result.dir = argv[++i] ?? result.dir
+    else if (arg === "--json") result.json = true
+    else if (arg === "-h" || arg === "--help") result.command = "help"
+    else rest.push(arg)
+  }
+  if (rest[0] === "report") {
+    result.command = "report"
+    result.session = rest[1] ?? ""
+  } else if (rest[0] && rest[0] !== "list") {
+    result.command = "error"
+    result.session = rest[0]
+  }
+  return result
+}
+
+function readSessions(dir) {
+  if (!existsSync(dir)) return []
+  const sessions = []
+  for (const file of readdirSync(dir)) {
+    if (!file.endsWith(".jsonl")) continue
+    // Plugin-level events (load, internal errors) are not sessions.
+    if (file === "plugin.jsonl") continue
+    const records = []
+    for (const line of readFileSync(join(dir, file), "utf8").split("\n")) {
+      if (!line.trim()) continue
+      try {
+        records.push(JSON.parse(line))
+      } catch {
+        // A torn final line is not a reason to fail the whole report.
+      }
+    }
+    if (records.length > 0) sessions.push({ file, records })
+  }
+  return sessions
+}
+
+function summarize(records) {
+  const summary = records.find((record) => record.kind === "summary") ?? {}
+  const blocks = records.filter((record) => record.kind === "block")
+  const advisories = records.filter((record) => record.kind === "advisory")
+  const byDetector = {}
+  for (const record of [...blocks, ...advisories]) {
+    byDetector[record.detector] = (byDetector[record.detector] ?? 0) + 1
+  }
+  return {
+    session: records[0]?.session ?? "unknown",
+    calls: summary.calls ?? null,
+    blockedAttempts: summary.blockedAttempts ?? blocks.length,
+    blocks: summary.blocks ?? blocks.length,
+    advisories: summary.advisories ?? advisories.length,
+    byDetector,
+    first: blocks[0] ?? advisories[0] ?? null,
+    last: blocks[blocks.length - 1] ?? null,
+  }
+}
+
+function formatTime(ts) {
+  if (!ts) return "?"
+  return new Date(ts).toISOString().replace("T", " ").slice(0, 19)
+}
+
+function printList(sessions, asJson) {
+  const summaries = sessions.map(({ records }) => summarize(records))
+  if (asJson) {
+    console.log(JSON.stringify(summaries, null, 2))
+    return
+  }
+  if (summaries.length === 0) {
+    console.log(`no trace files found — the guard writes them on its first trigger`)
+    return
+  }
+  console.log("session                          calls  blocked  advised  last trigger")
+  for (const item of summaries) {
+    const last = item.last
+    const detail = last ? `${last.detector} ${last.observed}/${last.threshold}` : "-"
+    console.log(
+      [
+        item.session.padEnd(32).slice(0, 32),
+        String(item.calls ?? "?").padStart(5),
+        String(item.blocks).padStart(8),
+        String(item.advisories).padStart(8),
+        ` ${detail} (${formatTime(last?.ts)})`,
+      ].join(" "),
+    )
+  }
+}
+
+function printReport(sessions, sessionID, asJson) {
+  const match = sessions.find(({ records }) =>
+    records.some((record) => record.session === sessionID || record.session.replace(/[^A-Za-z0-9_-]/g, "_") === sessionID),
+  )
+  if (!match) {
+    console.error(`no trace for session ${sessionID}`)
+    process.exitCode = 1
+    return
+  }
+
+  const summary = summarize(match.records)
+  if (asJson) {
+    console.log(JSON.stringify(summary, null, 2))
+    return
+  }
+
+  console.log(`session ${summary.session}`)
+  console.log(`  executed actions : ${summary.calls ?? "unknown"}`)
+  console.log(`  blocked attempts : ${summary.blockedAttempts}`)
+  console.log(`  advisories       : ${summary.advisories}`)
+  const detectors = Object.entries(summary.byDetector).sort((a, b) => b[1] - a[1])
+  console.log(
+    `  detectors        : ${detectors.length ? detectors.map(([id, count]) => `${id}×${count}`).join(", ") : "none"}`,
+  )
+
+  const events = match.records.filter((record) => record.kind === "block" || record.kind === "advisory")
+  if (events.length > 0) {
+    console.log("\n  first 10 verdicts")
+    for (const event of events.slice(0, 10)) {
+      const severity = String(event.severity ?? event.kind)
+      console.log(
+        `    ${formatTime(event.ts)}  ${severity.padEnd(8)} ${event.detector} ${event.observed}/${event.threshold}  ${event.summary}`,
+      )
+      for (const line of event.evidence ?? []) console.log(`        - ${line}`)
+    }
+    if (events.length > 10) console.log(`    ... ${events.length - 10} more`)
+  }
+}
+
+const args = parseArgs(process.argv.slice(2))
+if (args.command === "help") {
+  console.log("usage: unstuck [list] | unstuck report <sessionID> [--dir <path>] [--json]")
+} else if (args.command === "error") {
+  console.error(`unknown command: ${args.session}`)
+  console.error("usage: unstuck [list] | unstuck report <sessionID> [--dir <path>] [--json]")
+  process.exitCode = 2
+} else {
+  const sessions = readSessions(args.dir)
+  if (args.command === "report") printReport(sessions, args.session, args.json)
+  else printList(sessions, args.json)
+}

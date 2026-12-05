@@ -1,0 +1,17 @@
+// Register the guard. Copy this array into your opencode.jsonc.
+//
+// Global:  ~/.config/opencode/opencode.jsonc
+// Project: ./opencode.jsonc
+{
+  "$schema": "https://opencode.ai/config.json",
+  "plugin": [
+    // Local checkout: point at the entry file.
+    "/absolute/path/to/agent-unstuck/src/index.ts"
+
+    // Or, after `cd ~/.config/opencode && npm install agent-unstuck`:
+    // "agent-unstuck"
+
+    // Or with inline options, which take precedence over the JSON config files:
+    // ["agent-unstuck", { "sessionPasses": 1 }]
+  ]
+}

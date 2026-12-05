@@ -1,0 +1,23 @@
+{
+  "enabled": true,
+  "allow": ["bash:*git status*", "bash:*git diff*", "bash:npm run build", "read:*docs/*"],
+  "trace": true,
+  "traceDir": "~/.local/state/opencode-unstuck",
+  "sessionPasses": 0,
+  "phase": "main",
+  "detectors": {
+    "identical-call": { "adviseAt": 2, "blockAt": 3 },
+    "action-cycle": { "adviseAt": 5, "blockAt": 6 },
+    "same-output": { "adviseAt": 3, "blockAt": 5 },
+    "repeat-test": { "adviseAt": 2, "blockAt": 3 },
+    "timeout-loop": { "adviseAt": 2, "blockAt": 3 },
+    "failure-streak": { "adviseAt": 3, "blockAt": 4 },
+    "read-stagnation": {
+      "adviseAt": 8,
+      "blockAt": 24,
+      "afterWrite": { "adviseAt": 20, "blockAt": 56 }
+    },
+    "zero-reasoning": { "adviseAt": 3, "blockAt": 0 },
+    "truncation": { "adviseAt": 1, "blockAt": 0 }
+  }
+}

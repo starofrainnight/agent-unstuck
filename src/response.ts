@@ -1,0 +1,56 @@
+import type { ResolvedConfig } from "./config"
+import type { Detection } from "./types"
+
+/**
+ * The response layer is the only place that decides how a verdict is
+ * delivered, so behavior can be changed in one spot.
+ *
+ * Blocking text is an intervention, not a verdict: it has to tell the agent
+ * what to do instead. "Loop detected" alone leaves the agent to guess, and a
+ * guessing agent repeats the call.
+ */
+
+export function renderBlock(detection: Detection, config: ResolvedConfig): string {
+  const lines: string[] = []
+  lines.push(`unstuck stopped this call: ${detection.summary}`)
+  lines.push("")
+  lines.push(
+    `Evidence (${detection.detector} ${detection.observed} of ${detection.threshold}):`,
+  )
+  for (const item of detection.evidence) lines.push(`  - ${item}`)
+  lines.push("")
+  lines.push("Do this instead:")
+  detection.actions.forEach((action, index) => lines.push(`  ${index + 1}. ${action}`))
+  lines.push("")
+
+  const configured =
+    config.allow.length > 0
+      ? `configured: ${config.allow.slice(0, 3).join(", ")}`
+      : 'none configured yet, e.g. "bash:*git status*"'
+  lines.push(
+    `To allow this action: add a \`tool:glob\` entry to \`allow\` in .opencode/unstuck.json (${configured}). ` +
+      "One free pass per session: UNSTUCK_SESSION_PASSES=1. Disable the guard: UNSTUCK_DISABLE=1.",
+  )
+
+  return lines.join("\n")
+}
+
+/** Appended to the tool result the model is about to read. */
+export function renderAdvisory(detection: Detection): string {
+  const next = detection.actions[0] ?? ""
+  return [
+    "",
+    `[unstuck] ${detection.summary} (${detection.detector} ${detection.observed} of ${detection.threshold})`,
+    `  next: ${next}`,
+  ].join("\n")
+}
+
+/**
+ * Step-level notes travel in the system prompt: at that point there is no tool
+ * result to append to, and the model's next request is the only channel.
+ */
+export function renderSteering(detections: Detection[]): string {
+  return detections
+    .map((detection) => `[unstuck] ${detection.summary}. ${detection.actions[0] ?? ""}`)
+    .join("\n")
+}

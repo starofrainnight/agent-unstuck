@@ -1,0 +1,201 @@
+import type { ActionRecord, Detection, TriggerRecord } from "./types"
+
+/**
+ * Actions older than this are dropped. Detection only ever looks at a trailing
+ * window, and an unbounded log in a plugin that runs for hours is a leak.
+ */
+export const HISTORY_LIMIT = 400
+
+export interface CycleScan {
+  period: number
+  rounds: number
+}
+
+/**
+ * Search every period length for a trailing repetition.
+ *
+ * The period of a loop is not knowable in advance: `[edit, build]` repeats every
+ * 2 actions, `[read, edit, build]` every 3. Testing a single assumed length
+ * misses most real loops, so all periods up to `maxPeriod` are tried and the
+ * strongest match wins.
+ */
+export function scanCycle(keys: string[], maxPeriod = 8): CycleScan | null {
+  const n = keys.length
+  let best: CycleScan | null = null
+
+  for (let period = 2; period <= Math.min(maxPeriod, Math.floor(n / 2)); period++) {
+    let matched = 0
+    for (let i = n - 1; i - period >= 0; i--) {
+      if (keys[i] !== keys[i - period]) break
+      matched++
+    }
+    if (matched < period) continue
+
+    const rounds = Math.floor(matched / period) + 1
+    // Prefer more rounds; on a tie prefer the shorter period, which is the
+    // more specific explanation of what the agent is doing.
+    if (!best || rounds > best.rounds) best = { period, rounds }
+  }
+
+  return best
+}
+
+/**
+ * Mutable state for one session.
+ *
+ * Only executed actions enter `history`; blocked attempts are counted
+ * separately. Counting a blocked call as an action would let a blocked agent
+ * "grow" its own counter and would let one successful action reset a streak it
+ * never broke.
+ */
+export class SessionState {
+  readonly id: string
+  /** Monotonic workspace generation: increments only on verified content change. */
+  epoch = 0
+  history: ActionRecord[] = []
+  /** Set in `before`, consumed in `after` for the same callID. */
+  pending: ActionRecord | null = null
+  /** Advisory produced before execution, delivered with the result text. */
+  pendingAdvisory: { callID: string; detection: Detection } | null = null
+  /** True once any productive action succeeded in this session. */
+  everWrote = false
+  calls = 0
+  blocks = 0
+  advisories = 0
+  blockedAttempts = 0
+  /** Consecutive blocks of the same action identity. */
+  blockStreak = 0
+  lastBlockedKey = ""
+  triggers: TriggerRecord[] = []
+  zeroReasoningStreak = 0
+  /**
+   * Whether this provider has ever reported a non-zero reasoning token count.
+   * If it never does, reasoning is unobservable and must not be judged.
+   */
+  reasoningReported = false
+  lastStepPart = ""
+  /** Notes queued for the next model request (the only channel at step level). */
+  steering: string[] = []
+  /** Remaining free passes granted for this session. */
+  allowOnce: number
+
+  private seq = 0
+
+  constructor(id: string, allowOnce = 0) {
+    this.id = id
+    this.allowOnce = allowOnce
+  }
+
+  nextSeq(): number {
+    this.seq += 1
+    return this.seq
+  }
+
+  push(record: ActionRecord): void {
+    this.history.push(record)
+    if (this.history.length > HISTORY_LIMIT) {
+      this.history.splice(0, this.history.length - HISTORY_LIMIT)
+    }
+  }
+
+  /**
+   * A new user turn is a fresh intent: earlier stagnation says nothing about
+   * what the human just asked for. Workspace generation and totals survive,
+   * because the files really did change.
+   */
+  beginTurn(): void {
+    this.history = []
+    this.pending = null
+    this.pendingAdvisory = null
+    this.zeroReasoningStreak = 0
+    this.steering = []
+    this.blockStreak = 0
+    this.lastBlockedKey = ""
+  }
+
+  /**
+   * Advance the workspace generation.
+   *
+   * Only called when content verifiably changed. A failed write, or a write of
+   * bytes identical to what is already on disk, must not count: otherwise an
+   * agent can manufacture "progress" by rewriting the same file.
+   */
+  bumpEpoch(): void {
+    this.epoch += 1
+  }
+
+  takePending(callID: string): ActionRecord | null {
+    if (!this.pending || this.pending.callID !== callID) return null
+    const record = this.pending
+    this.pending = null
+    return record
+  }
+
+  recordTrigger(detection: Detection, label: string, seq = 0): void {
+    this.triggers.push({
+      at: Date.now(),
+      seq,
+      detector: detection.detector,
+      severity: detection.severity,
+      observed: detection.observed,
+      threshold: detection.threshold,
+      summary: detection.summary,
+      label,
+    })
+    if (this.triggers.length > 200) this.triggers.splice(0, this.triggers.length - 200)
+    if (detection.severity === "block") this.blocks += 1
+    else this.advisories += 1
+  }
+
+  /** Track a blocked attempt without polluting the executed-action log. */
+  noteBlock(record: ActionRecord): void {
+    this.blockedAttempts += 1
+    this.blockStreak = record.key === this.lastBlockedKey ? this.blockStreak + 1 : 1
+    this.lastBlockedKey = record.key
+  }
+
+  consumeAllowOnce(): boolean {
+    if (this.allowOnce <= 0) return false
+    this.allowOnce -= 1
+    return true
+  }
+}
+
+/**
+ * Sessions are keyed by id and evicted least-recently-used. Sub-agents create
+ * many short-lived sessions, so an unbounded map is a real leak.
+ */
+export class SessionStore {
+  private sessions = new Map<string, SessionState>()
+
+  constructor(private readonly limit = 32) {}
+
+  get(id: string, allowOnce = 0): SessionState {
+    const existing = this.sessions.get(id)
+    if (existing) {
+      this.sessions.delete(id)
+      this.sessions.set(id, existing)
+      return existing
+    }
+
+    const created = new SessionState(id, allowOnce)
+    this.sessions.set(id, created)
+    if (this.sessions.size > this.limit) {
+      const oldest = this.sessions.keys().next()
+      if (!oldest.done) this.sessions.delete(oldest.value)
+    }
+    return created
+  }
+
+  peek(id: string): SessionState | undefined {
+    return this.sessions.get(id)
+  }
+
+  all(): SessionState[] {
+    return [...this.sessions.values()]
+  }
+
+  size(): number {
+    return this.sessions.size
+  }
+}
