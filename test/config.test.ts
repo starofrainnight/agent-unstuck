@@ -1,5 +1,6 @@
 import assert from "node:assert/strict"
 import { test } from "node:test"
+import { parsePhase } from "../src/config"
 import { createHarness } from "./harness"
 
 const COMMAND = "npm run build"
@@ -76,11 +77,21 @@ test("verification phase tolerates read-heavy work", async () => {
 })
 
 test("AGENT_PHASE is honored without any config file", async () => {
-  const h = await createHarness({ env: { AGENT_PHASE: "verify_2" } })
+  const h = await createHarness({ env: { AGENT_PHASE: "verify-2" } })
   for (let index = 0; index < 30; index++) {
     const result = await h.call("read", { filePath: `/repo/x_${index}.ts` }, { output: `c${index}` })
     assert.equal(result.blocked, false)
   }
+})
+
+test("the phase is matched by prefix, so the old spelling still parses", () => {
+  // The file and the docs write `verify-1`; an orchestrator that was written
+  // against the earlier `verify_1` keeps working, because nothing downstream
+  // reads the suffix.
+  assert.equal(parsePhase("verify-1"), "verify")
+  assert.equal(parsePhase("verify_1"), "verify")
+  assert.equal(parsePhase("fix-2"), "fix")
+  assert.equal(parsePhase("main"), "main")
 })
 
 test("a malformed config file falls back to defaults and says so", async () => {

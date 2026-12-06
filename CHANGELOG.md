@@ -17,8 +17,10 @@ reasoning behind an observable change stays in [docs/design.md](docs/design.md).
 ### Changed
 
 - The configuration file is `agent-unstuck.jsonc`; `unstuck.json` is no longer read.
-- Configuration keys are kebab-case (`trace-dir`, `session-passes`, `advise-at`), as in OpenCode's
-  own config.
+- Every name in the configuration file is kebab-case — keys (`trace-dir`), detector ids
+  (`read-stagnation`) and phase values (`verify-1`) — instead of camelCase.
+- The phase value is written `verify-1` / `fix-2`; the parser matches by prefix, so the old
+  underscore spelling still works.
 - Configuration files accept comments and trailing commas.
 - JSONC is parsed by `jsonc-parser`, the plugin's only runtime dependency; a checkout needs
   `npm install`.

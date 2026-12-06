@@ -110,7 +110,7 @@ tests, then pin what you learned there.
 
 ## Style
 
-- Config file keys are kebab-case, as in OpenCode's own config; TypeScript fields stay camelCase.
+- Config names are kebab-case — keys, detector ids, phase values; TypeScript fields stay camelCase.
 - TypeScript, ES modules. Node built-ins, plus exactly one runtime dependency, `jsonc-parser`; a
   second one needs an argument for what it buys that the first did not.
 - Comments explain the reason for a decision, not a restatement of the code.

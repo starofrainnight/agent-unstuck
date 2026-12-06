@@ -25,7 +25,7 @@
   // `0` disables the fuse.
   "abort-after-blocks": 6,
 
-  // `main`, `verify_1`, `fix_2` — anything starting with `verify` relaxes the
+  // `main`, `verify-1`, `fix-2` — anything starting with `verify` relaxes the
   // stagnation rules, because acceptance work re-reads the same deliverable.
   "phase": "main",
 

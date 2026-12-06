@@ -160,9 +160,10 @@ The file is `agent-unstuck.jsonc`. Two constraints decide its shape:
 
 1. **An operator edits it by hand**, so it accepts comments and trailing commas, as the rest of the
    OpenCode configuration does. A threshold that cannot say why it was changed gets changed back.
-   For the same reason its keys are kebab-case, not the camelCase of the TypeScript fields that hold
-   them: the file is read next to `opencode.jsonc`, and one convention for both is one thing fewer
-   to remember.
+   Every name in it is kebab-case — keys, detector ids, phase values — so `adviseAt` is
+   `advise-at` on disk. OpenCode's own config is not the model for that (its keys are snake_case,
+   with a few camelCase stragglers); the model is one spelling inside one file, which is also a
+   spelling the TypeScript fields cannot be mistaken for.
 2. **Node parses no JSONC**, and a configuration format is not worth hand-writing a scanner for.
    `jsonc-parser` does the parsing — the parser VS Code runs on its own settings, MIT, no
    dependencies of its own — and it is the plugin's only runtime dependency (`AGENTS.md`). A

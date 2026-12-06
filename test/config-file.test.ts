@@ -98,13 +98,27 @@ test("the shipped example is the default configuration, with comments", () => {
   assert.deepEqual(drifted, [], "the example must ship the numbers the code ships")
 })
 
-test("the example writes its keys the way the file format does", () => {
+test("the example names everything the way the file format does", () => {
   // A camelCase key in the shipped example teaches a key the loader ignores:
   // `mergeDetector` drops what it does not know, so the mistake is silent.
-  const parsed = parseJsonc(readFileSync(join(ROOT, "examples", "agent-unstuck.jsonc"), "utf8"))
+  const example = readFileSync(join(ROOT, "examples", "agent-unstuck.jsonc"), "utf8")
+  const parsed = parseJsonc(example) as { phase?: unknown }
   const notKebab = [...keysOf(parsed)].filter((key) => !KEBAB.test(key))
 
-  assert.deepEqual(notKebab, [], "the file's convention is kebab-case, like OpenCode's own config")
+  assert.deepEqual(notKebab, [], "keys and detector ids are kebab-case, one spelling for both")
+  assert.ok(
+    typeof parsed.phase === "string" && KEBAB.test(parsed.phase),
+    `the phase value is a name too, and \`${String(parsed.phase)}\` is not kebab-case`,
+  )
+})
+
+test("every detector id is a kebab-case name", () => {
+  // Ids travel further than the file: they are the keys an operator writes and
+  // the labels the trigger log and `agent-unstuck report` print. One id that is
+  // not kebab-case splits the vocabulary in three places at once.
+  const notKebab = DETECTOR_IDS.filter((id) => !KEBAB.test(id))
+
+  assert.deepEqual(notKebab, [])
 })
 
 /** Every object key in a parsed document, at any depth. */

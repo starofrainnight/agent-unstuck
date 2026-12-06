@@ -173,9 +173,9 @@ to highest precedence:
 4. environment variables
 
 Both files are JSONC: comments and trailing commas are accepted, so a threshold can say why it was
-changed next to the number. Keys are kebab-case (`trace-dir`, `session-passes`, `advise-at`), the
-convention OpenCode's own config uses. A file that holds only comments is an empty configuration,
-not an error.
+changed next to the number. Every name in it is kebab-case — keys (`trace-dir`, `session-passes`),
+detector ids (`read-stagnation`), phase values (`verify-1`) — one spelling for all of them. A file
+that holds only comments is an empty configuration, not an error.
 
 The full default in one file, comments and all, is
 [examples/agent-unstuck.jsonc](examples/agent-unstuck.jsonc).
@@ -201,7 +201,7 @@ The full default in one file, comments and all, is
 
 | Variable | Effect |
 |---|---|
-| `AGENT_PHASE` | `main`, `verify_1`, `fix_2` — `verify*` relaxes stagnation detectors |
+| `AGENT_PHASE` | `main`, `verify-1`, `fix-2` — `verify*` relaxes stagnation detectors |
 | `AGENT_UNSTUCK_DISABLE` | `1` turns the guard off for this process |
 | `AGENT_UNSTUCK_ALLOW` | comma-separated `tool:glob` entries, appended to `allow` |
 | `AGENT_UNSTUCK_SESSION_PASSES` | free passes per session, each downgrading one block to a warning |
@@ -327,7 +327,7 @@ Decisions worth flagging, with the reason:
 
 ```bash
 npm install
-npm run check      # typecheck + 127 tests
+npm run check      # typecheck + 129 tests
 npm test
 ```
 
