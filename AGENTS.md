@@ -68,9 +68,9 @@ agent can talk its way out of.
 
 ## Documentation
 
-Five surfaces, one story. `README.md` says how to use it, `docs/design.md` says why it is shaped that
-way, `docs/index.md` says what exists, `CHANGELOG.md` says what changed and when, and this file says
-what a change must preserve.
+Five surfaces, one story. `README.md` says how to use it and lists the documentation, `docs/design.md`
+says why it is shaped that way, `docs/index.md` says what exists in `docs/`, `CHANGELOG.md` says what
+changed and when, and this file says what a change must preserve.
 
 | When you change | Also update |
 |---|---|
@@ -78,7 +78,7 @@ what a change must preserve.
 | a detector or a step rule | `README.md` table, `docs/design.md` mapping, `CHANGELOG.md`, and the checklist above |
 | a configuration key or an environment variable | `README.md` configuration section and variable table, `examples/unstuck.json`, the doc comment in `src/config.ts` |
 | anything an operator can observe | `CHANGELOG.md` under `[Unreleased]`, plus a version bump per [`README.md#versioning`](README.md#versioning) |
-| a document: add, rename, split, remove | `docs/index.md` |
+| a document: add, rename, split, remove | `docs/index.md`, and the `Documentation` table in `README.md` if the document is one of the surfaces listed there |
 | a heading that another document links to | the link, in the same edit — anchors break silently |
 
 `test/docs.test.ts` enforces the mechanical half: every local link resolves, every `#anchor` names a

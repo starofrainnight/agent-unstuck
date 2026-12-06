@@ -302,6 +302,17 @@ Decisions worth flagging, with the reason:
 - A queued note is also visible to the title-generator request, which is a small model with its own
   system prompt. It costs a few tokens and never consumes the note.
 
+## Documentation
+
+| Document | What it covers |
+|---|---|
+| [docs/index.md](docs/index.md) | The documentation directory, and where to start in it. |
+| [docs/design.md](docs/design.md) | The reasoning: how repetition is classified, why a decision is made before it is accounted for, the calibration behind the content thresholds, and what is deliberately not implemented. |
+| [CHANGELOG.md](CHANGELOG.md) | Every change an operator can observe, under the version that introduced it. |
+| [AGENTS.md](AGENTS.md) | The invariants a change must keep, and the checklist for adding a detector. |
+| [examples/unstuck.json](examples/unstuck.json) | A complete configuration file. |
+| [examples/opencode.jsonc](examples/opencode.jsonc) | The three ways to reference the plugin from an OpenCode config. |
+
 ## Development
 
 ```bash
@@ -314,7 +325,7 @@ Layout: `src/index.ts` wires hooks; `src/detect.ts` defines the action-detector 
 `src/detectors/` holds one file per granularity; `src/step.ts` holds the step-level rules;
 `src/content.ts` holds the content primitives and their accumulators; `src/normalize.ts` and
 `src/state.ts` are the shared substrate. `docs/design.md` maps every design principle to the code
-that implements it; [docs/index.md](docs/index.md) lists the documentation.
+that implements it.
 
 The rules must stay reusable outside the plugin: `test/purity.test.ts` drives every detector against
 a deeply frozen context (a write throws) and walks the runtime import graph, so a `node:` or SDK
