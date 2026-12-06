@@ -34,3 +34,13 @@ test("timeouts are recognized from metadata and from text", () => {
   assert.equal(readOutcome({ output: "Operation timed out after 30s" }).timedOut, true)
   assert.equal(readOutcome({ output: "finished" }).timedOut, false)
 })
+
+test("the host's placeholder for silence is silence, not an answer", () => {
+  // Measured on the live host: a bash call that prints nothing arrives as this
+  // exact string. Hashing it made three unrelated silent commands look like one
+  // answer repeated, so it is emptied here and keeps the empty-output guard in
+  // `same-output` working.
+  assert.equal(readOutcome({ output: "(no output)" }).output, "")
+  assert.equal(readOutcome({ output: "" }).output, "")
+  assert.equal(readOutcome({ output: "read it" }).output, "read it")
+})

@@ -147,3 +147,22 @@ test("a suite rerun with nothing changed is still the same test", async () => {
   assert.match(results[2].error, /test target unchanged/)
   assert.match(results[1].output, /test target unchanged/, "the second run warns first")
 })
+
+test("silent commands are not one repeated answer", async () => {
+  const h = await createHarness()
+
+  // OpenCode reports "no output" for a command that printed nothing. Those
+  // share a string but not a result, and an advisory claiming they were "the
+  // same output" teaches the model to ignore the channel. Four calls, so the
+  // fourth sees three silent records and would clear the `advise-at: 3` bar.
+  for (const command of [
+    "printf 'echo run' > probe0_test.sh",
+    "printf 'echo run' > probe1_test.sh",
+    "printf 'echo run' > probe2_test.sh",
+    "printf 'echo run' > probe3_test.sh",
+  ]) {
+    const result = await h.call("bash", { command }, { output: "(no output)" })
+    assert.equal(result.blocked, false, `${command} was stopped`)
+    assert.doesNotMatch(result.output, /same output/, `${command} drew a same-output note`)
+  }
+})

@@ -12,6 +12,13 @@ operator reads, or the severity a repeat now produces. One line each. Refactors,
 documentation edits are not entries — they are commits, and `git log` is where they belong. The
 reasoning behind an observable change stays in [docs/design.md](docs/design.md).
 
+## [0.4.1] - 2026-12-06
+
+### Fixed
+
+- `same-output` no longer treats the host's `(no output)` placeholder as an answer, so unrelated
+  commands that print nothing are not reported as "the same output" repeated.
+
 ## [0.4.0] - 2026-12-06
 
 ### Removed

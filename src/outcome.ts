@@ -17,6 +17,17 @@ export interface Outcome {
 const EXIT_TEXT = /\b(?:exit(?:ed)?(?:\s+with)?\s+code|command failed with exit code|exit status)\s*[:=]?\s*(-?\d+)/i
 const TIMEOUT_TEXT = /\b(?:timed out|timeout exceeded|operation timed out|etimedout|killed by timeout)\b/i
 
+/**
+ * What OpenCode passes as a tool's output when the tool produced none.
+ *
+ * It is a rendering of silence, not an answer, and it must not become an
+ * identity: three unrelated commands that print nothing share this string, so
+ * hashing it made `same-output` report "3 different actions returned the same
+ * output" for `printf > f`, `sed -i` and a probe script. Measured on the live
+ * host, this is the literal string the hook receives.
+ */
+const NO_OUTPUT = "(no output)"
+
 function firstNumber(...values: unknown[]): number | null {
   for (const value of values) {
     if (typeof value === "number" && Number.isFinite(value)) return value
@@ -25,11 +36,12 @@ function firstNumber(...values: unknown[]): number | null {
 }
 
 export function readOutcome(output: { output?: unknown; metadata?: unknown }): Outcome {
-  const text = typeof output.output === "string" ? output.output : ""
+  const raw = typeof output.output === "string" ? output.output : ""
+  const text = raw === NO_OUTPUT ? "" : raw
   const meta = (output.metadata ?? {}) as Record<string, unknown>
   const nested = (meta.metadata ?? {}) as Record<string, unknown>
 
-  const exitMatch = EXIT_TEXT.exec(text)
+  const exitMatch = EXIT_TEXT.exec(raw)
   const exitCode =
     firstNumber(meta.exit, meta.exitCode, meta.code, nested.exit, nested.exitCode) ??
     (exitMatch && exitMatch[1] !== undefined ? Number(exitMatch[1]) : null)
@@ -38,7 +50,7 @@ export function readOutcome(output: { output?: unknown; metadata?: unknown }): O
     meta.timedOut === true ||
     meta.timeout === true ||
     nested.timedOut === true ||
-    TIMEOUT_TEXT.test(text)
+    TIMEOUT_TEXT.test(raw)
 
   return {
     ok: exitCode === null ? true : exitCode === 0,
