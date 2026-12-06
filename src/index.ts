@@ -253,8 +253,19 @@ export const UnstuckPlugin: Plugin = async (ctx, options = {}) => {
         record.ok = outcome.ok
         record.exitCode = outcome.exitCode
         record.timedOut = outcome.timedOut
-        record.outputHash = hashOutput(outcome.output)
-        record.mutated = outcome.ok && applyMutation(tracker, hook.tool, hook.args)
+        record.mutated =
+          outcome.ok && applyMutation(tracker, hook.tool, hook.args, ctx.directory)
+        /*
+         * A write answers with an acknowledgement, not with information:
+         * OpenCode's `edit` returns "Edit applied successfully." and `write`
+         * returns "Wrote file successfully." whatever the path or the diff.
+         * Hashing that string makes every edit of a multi-file session look like
+         * one answer repeated — on a documentation sync it produced 39 of 41
+         * blocks and then aborted the session, with reads and greps stopped by a
+         * verdict about an edit's ack. The identity of a write is the bytes it
+         * changed, which `applyMutation` measures above; its ack says nothing.
+         */
+        record.outputHash = record.intent === "write" ? "" : hashOutput(outcome.output)
 
         if (record.mutated) state.bumpEpoch()
         if (record.ok && isProductive(record.intent)) state.everWrote = true
@@ -370,10 +381,13 @@ export const UnstuckPlugin: Plugin = async (ctx, options = {}) => {
         }
 
         if (event.type === "file.edited") {
-          // Filesystem truth: covers edits made through the shell, which the
-          // write/edit tools never see. The event carries no session id, so
-          // every live session gets the new generation; that direction is
-          // fail-open, which is the right side to err on.
+          /*
+           * Filesystem truth for a tool edit, which `applyMutation` also sees;
+           * keeping both is deliberate, since this one is authoritative and the
+           * other one covers the shell. The event carries no session id, so
+           * every live session gets the new generation — fail-open, which is the
+           * right side to err on.
+           */
           if (!tracker.noteFile(event.properties.file)) return
           for (const state of store.all()) state.bumpEpoch()
           return

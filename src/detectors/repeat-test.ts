@@ -29,7 +29,7 @@ export const repeatTest: Detector = {
       summary: `test target unchanged since ${run.length} previous run(s)`,
       evidence: [
         `${run.length} test run(s) already happened at workspace generation ${pending.epoch}`,
-        `no file changed since ${run.length > 0 ? `\`${run[0]?.label}\`` : "the session started"}`,
+        `no file change was observed since ${run.length > 0 ? `\`${run[0]?.label}\`` : "the session started"}`,
         `re-running \`${pending.label}\` cannot change the verdict`,
       ],
       actions: [

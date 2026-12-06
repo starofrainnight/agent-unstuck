@@ -76,6 +76,28 @@ test("same-output defers to identical-call when the command never varies", () =>
   assert.equal(sameOutput.evaluate(context(history, rec({ key: "bash\u0000same" }))), null)
 })
 
+test("same-output does not hand a bash verdict to another tool", () => {
+  const outputHash = "deadbeefcafe"
+  const history = Array.from({ length: 5 }, (_, index) =>
+    rec({ key: `bash\u0000probe${index}`, subject: `python3 check_${index}.py`, outputHash }),
+  )
+
+  const reading = rec({ tool: "read", intent: "investigate", subject: "README.md" })
+  assert.equal(sameOutput.evaluate(context(history, reading)), null)
+})
+
+test("same-output never stops a write", () => {
+  const outputHash = "deadbeefcafe"
+  const history = Array.from({ length: 5 }, (_, index) =>
+    rec({ key: `bash\u0000probe${index}`, subject: `python3 check_${index}.py`, outputHash }),
+  )
+
+  // The evidence said "stop writing new probe scripts"; the action that follows
+  // must not itself be stopped when it is the fix.
+  const editing = rec({ tool: "bash", intent: "write", subject: "sed -i s/a/b/ solution.c" })
+  assert.equal(sameOutput.evaluate(context(history, editing)), null)
+})
+
 test("repeat-test warns on the rerun and blocks the third run", () => {
   const first = rec({ intent: "test", key: "bash\u0000test", epoch: 3 })
   const second = rec({ intent: "test", key: "bash\u0000test", epoch: 3 })

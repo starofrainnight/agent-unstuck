@@ -19,10 +19,26 @@ import { verdict, type Detector } from "../detect"
 export const sameOutput: Detector = {
   id: "same-output",
   evaluate(ctx) {
-    const { state } = ctx
+    const { state, pending } = ctx
     const window = state.history.slice(-12)
     const last = window[window.length - 1]
     if (!last || !last.outputHash) return null
+
+    /*
+     * The verdict is about an answer, so it may only be handed to an action that
+     * can produce one. Two cases make this a guard rather than a nicety:
+     *
+     *  - A write changes the workspace; whatever it returns, the next answer is
+     *    allowed to differ. Blocking it is the guard stopping the fix it just
+     *    asked for.
+     *  - An answer belongs to the tool that produced it. A `bash` verdict
+     *    inheriting onto `read` or `edit` was observed in a real session: once
+     *    tripped, every following call of any kind was stopped, and because a
+     *    blocked call never enters the history, the verdict could not clear —
+     *    six blocks later the session was aborted.
+     */
+    if (pending.intent === "write") return null
+    if (pending.tool !== last.tool) return null
 
     const matching = window.filter((record) => record.outputHash === last.outputHash)
     if (matching.length < 2) return null

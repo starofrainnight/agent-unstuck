@@ -79,3 +79,71 @@ test("an internal error never blocks the agent", async () => {
     console.warn = original
   }
 })
+
+test("a multi-file edit session is not one repeated answer", async () => {
+  const h = await createHarness()
+  const files = [
+    "README.md",
+    "docs/architecture.md",
+    "docs/index.md",
+    "internal/backend/header.go",
+    "cmd/suckc/main.go",
+    "internal/backend/header_test.go",
+  ]
+
+  /*
+   * OpenCode's `edit` answers every call with the same sentence, whatever the
+   * file, so hashing that sentence made six unrelated edits read as one answer
+   * repeated — the shape that blocked and finally aborted a documentation sync.
+   */
+  for (const name of files) {
+    const result = await h.call(
+      "edit",
+      { filePath: join(h.directory, name), oldString: "old", newString: `new ${name}` },
+      { output: "Edit applied successfully." },
+    )
+    assert.equal(result.blocked, false, `${name} was stopped`)
+    assert.doesNotMatch(result.output, /same output/, `${name} drew a same-output note`)
+  }
+})
+
+test("a suite rerun after a new test file is a different test", async () => {
+  const h = await createHarness()
+
+  /*
+   * The shape that was blocked in a real session: the agent writes its probe as
+   * a heredoc through `bash`, which OpenCode does not report as `file.edited`.
+   * The bytes under test moved every round, so every rerun was a new test —
+   * and the evidence claiming "no file changed" was simply wrong.
+   */
+  for (let round = 0; round < 4; round += 1) {
+    const name = `probe_${round}_test.go`
+    writeFileSync(join(h.directory, name), `package backend // round ${round}`)
+    const created = await h.call("bash", { command: `cat > ${name} <<'EOF'\npackage backend\nEOF` })
+    assert.equal(created.blocked, false, `round ${round}: the new test file was stopped`)
+
+    const run = await h.call("bash", { command: "go test ./internal/backend/" }, { output: "ok" })
+    assert.equal(run.blocked, false, `round ${round}: the rerun was stopped`)
+    assert.doesNotMatch(run.output, /test target unchanged/, `round ${round}: the rerun drew a note`)
+  }
+})
+
+test("a suite rerun with nothing changed is still the same test", async () => {
+  const h = await createHarness()
+  // Distinct commands, so identical-call stays out of the verdict: what fires
+  // here has to be repeat-test's reading of the workspace, not a command match.
+  const commands = [
+    "go test ./internal/backend/",
+    "go test ./internal/backend/ -count=1",
+    "go test ./internal/backend -run TestHeader",
+  ]
+
+  const results = []
+  for (const command of commands) {
+    results.push(await h.call("bash", { command }, { output: "ok" }))
+  }
+
+  assert.equal(results[2].blocked, true, "the third run of an unchanged suite is refused")
+  assert.match(results[2].error, /test target unchanged/)
+  assert.match(results[1].output, /test target unchanged/, "the second run warns first")
+})

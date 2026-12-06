@@ -1,6 +1,7 @@
 import { readFileSync, statSync } from "node:fs"
+import { resolve } from "node:path"
 import { LRUCache } from "lru-cache"
-import { classifyIntent } from "./intent"
+import { classifyIntent, writeTargets } from "./intent"
 import { normalizeCall, shortHash } from "./normalize"
 import type { SessionState } from "./state"
 import type { ActionRecord } from "./types"
@@ -90,22 +91,65 @@ export function createMutationTracker(): MutationTracker {
 }
 
 /**
+ * Paths a shell command may have written, for re-reading after it ran.
+ *
+ * `writeTargets` answers the classification question — "is this command a
+ * write?" — and stops there. Accounting needs a wider net: `sed -i` and `rm`
+ * name their operand with no redirection at all, and `cat > f <<'EOF'` hides
+ * the target behind a heredoc. Missing any of them leaves the workspace
+ * generation standing still while the bytes underneath it move.
+ */
+function mutationTargets(command: string): string[] {
+  const targets = writeTargets(command)
+  const operandCommand = /\b(sed|rm)\b([^|;&]*)/g
+
+  let match: RegExpExecArray | null
+  while ((match = operandCommand.exec(command)) !== null) {
+    const name = match[1]
+    const words = (match[2] ?? "").trim().split(/\s+/)
+    // `sed` without `-i` only prints; it writes nothing.
+    if (name === "sed" && !words.some((word) => /^(?:-[a-zA-Z]*i|--in-place)/.test(word))) continue
+
+    let sawScript = false
+    for (const word of words) {
+      if (!word || word.startsWith("-")) continue
+      // The first bare word after `sed` is the script expression, not a file.
+      if (name === "sed" && !sawScript) {
+        sawScript = true
+        continue
+      }
+      targets.push(word.replace(/^['"]|['"]$/g, ""))
+    }
+  }
+
+  return targets
+}
+
+/**
  * Decide whether a completed tool call changed workspace content.
  *
- * Shell-driven edits (`sed -i`, redirects) are not visible here; they arrive
- * through the `file.edited` event instead, which is filesystem truth.
+ * A shell command is the one case that needs parsing: the write happens inside
+ * the command, and OpenCode emits no `file.edited` for it (measured: the event
+ * fires for the `edit` tool only). Leaving shell writes unseen made
+ * `repeat-test` report "no file changed" through a run of real changes and
+ * block the rerun it exists to allow.
+ *
+ * Everything here is best-effort and fails open: a target that cannot be read
+ * counts as changed, because assuming progress only ever makes the guard
+ * quieter.
  */
 export function applyMutation(
   tracker: MutationTracker,
   tool: string,
   args: unknown,
+  base: string,
 ): boolean {
   const a = (args ?? {}) as Record<string, unknown>
   const t = tool.toLowerCase()
   const path = typeof a.filePath === "string" ? a.filePath : ""
 
   if (t === "write" && path) {
-    return tracker.note(path, typeof a.content === "string" ? a.content : "")
+    return tracker.note(resolve(base, path), typeof a.content === "string" ? a.content : "")
   }
 
   if ((t === "edit" || t === "patch" || t === "multiedit") && path) {
@@ -115,6 +159,17 @@ export function applyMutation(
     // succeeded, so treat it as progress.
     if (!oldText && !newText) return true
     return oldText !== newText
+  }
+
+  if (t === "bash" || t === "shell") {
+    const command = typeof a.command === "string" ? a.command : ""
+    let changed = false
+    // Every target is noted, not just the first that changed: the ones skipped
+    // keep a stale hash and would read as a change on the next identical write.
+    for (const target of mutationTargets(command)) {
+      if (tracker.noteFile(resolve(base, target))) changed = true
+    }
+    return changed
   }
 
   return false

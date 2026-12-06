@@ -71,6 +71,13 @@ Model prose (`description`) never contributes to identity.
 progress anchor; it advances only on verified content change, so "same epoch" means "same bytes
 under test". Every counter either filters on the epoch or resets with it.
 
+"Verified" has three sources, and they are not interchangeable. A `write` is hashed from its payload;
+an `edit` is progress only when the replacement differs. A shell command writes inside itself, so the
+paths it names are re-read from disk afterwards — redirects, `tee`, `cp`/`mv`, `sed -i`, `rm` — and
+anything unreadable counts as changed. `file.edited` is accepted when the host emits it, which it does
+for the `edit` tool and not for shell writes; treating it as the only witness is what let a session
+that created files with `cat > f <<'EOF'` record "no file changed" through a run of real changes.
+
 **Threshold** — `src/config.ts`. Three levels per detector: `advise-at` warns, `block-at` refuses the
 call, `abort-at` stops the session. `0` at either of the last two means "never". All limits are
 configurable, and `enabled: false` switches a detector off cleanly rather than faking it with an

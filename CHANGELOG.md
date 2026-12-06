@@ -12,6 +12,21 @@ operator reads, or the severity a repeat now produces. One line each. Refactors,
 documentation edits are not entries — they are commits, and `git log` is where they belong. The
 reasoning behind an observable change stays in [docs/design.md](docs/design.md).
 
+## [0.3.2] - 2026-12-06
+
+### Fixed
+
+- `same-output` judges only a call made by the tool that produced the answer it compares, and never
+  refuses a write, so one verdict can no longer stop every later call of any kind and hold until the
+  session aborts.
+- A tool acknowledgement (`Edit applied successfully.`, `Wrote file successfully.`) is no longer an
+  output identity; a write is measured by the bytes it changed.
+- A file written through `bash` — a redirect, a heredoc, `tee`, `cp`/`mv`, `sed -i`, `rm` — advances
+  the workspace generation, so `repeat-test` no longer calls a rerun pointless when the bytes under
+  test really changed.
+- `repeat-test` says "no file change was observed", which is what it can know, instead of asserting
+  that no file changed.
+
 ## [0.3.1] - 2026-12-06
 
 ### Changed
