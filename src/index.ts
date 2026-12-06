@@ -6,6 +6,7 @@ import { BEFORE_DETECTORS } from "./detectors"
 import { isProductive } from "./intent"
 import { hashOutput } from "./normalize"
 import { readOutcome } from "./outcome"
+import { BLOCK_PREFIX } from "./paths"
 import { applyMutation, buildRecord, createMutationTracker } from "./record"
 import { renderAbort, renderAdvisory, renderBlock, renderSteering } from "./response"
 import { SessionStore, type SessionState } from "./state"
@@ -40,7 +41,7 @@ const SELF_FUSE_AFTER = 3
 
 export const UnstuckPlugin: Plugin = async (ctx, options = {}) => {
   const warn = (message: string): void => {
-    console.warn(`[unstuck] ${message}`)
+    console.warn(`[agent-unstuck] ${message}`)
   }
 
   const config = resolveConfig({ directory: ctx.directory, options, warn })
@@ -448,7 +449,7 @@ export const UnstuckPlugin: Plugin = async (ctx, options = {}) => {
  * internal bug and must be swallowed so the call proceeds.
  */
 function isBlockError(error: unknown): boolean {
-  return error instanceof Error && error.message.startsWith("unstuck stopped this call")
+  return error instanceof Error && error.message.startsWith(BLOCK_PREFIX)
 }
 
 /**

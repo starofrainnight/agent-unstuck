@@ -10,7 +10,7 @@ test("an allowlisted action is never judged", async () => {
   for (let attempt = 0; attempt < 8; attempt++) {
     const result = await h.call("bash", { command: COMMAND }, { output: "same" })
     assert.equal(result.blocked, false)
-    assert.doesNotMatch(result.output, /\[unstuck\]/)
+    assert.doesNotMatch(result.output, /\[agent-unstuck\]/)
   }
 })
 
@@ -35,7 +35,7 @@ test("thresholds are configurable per detector", async () => {
 
   assert.equal(results[2]?.blocked, false, "the third call is below the configured limit")
   assert.equal(results[3]?.blocked, false, "the fourth call only warns")
-  assert.match(results[3]?.output ?? "", /\[unstuck\]/)
+  assert.match(results[3]?.output ?? "", /\[agent-unstuck\]/)
   assert.equal(results[4]?.blocked, true)
 })
 
@@ -50,12 +50,12 @@ test("one session pass downgrades the first block to a warning", async () => {
   assert.equal(first.blocked, false)
   assert.equal(second.blocked, false)
   assert.equal(third.blocked, false, "the pass is spent here")
-  assert.match(third.output, /\[unstuck\]/)
+  assert.match(third.output, /\[agent-unstuck\]/)
   assert.equal(fourth.blocked, true, "the pass is gone")
 })
 
-test("UNSTUCK_DISABLE switches the guard off entirely", async () => {
-  const h = await createHarness({ env: { UNSTUCK_DISABLE: "1" } })
+test("AGENT_UNSTUCK_DISABLE switches the guard off entirely", async () => {
+  const h = await createHarness({ env: { AGENT_UNSTUCK_DISABLE: "1" } })
   for (let attempt = 0; attempt < 6; attempt++) {
     const result = await h.call("bash", { command: COMMAND }, { output: "same" })
     assert.equal(result.blocked, false)

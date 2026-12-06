@@ -38,7 +38,7 @@ test("identical shell calls are stopped even when every call is its own message"
   assert.equal(executed, 2, "two runs are allowed: the first, and the advisory run")
   assert.equal(blocked, 379, "every later attempt is refused")
 
-  assert.match(firstError, /unstuck stopped this call/)
+  assert.match(firstError, /agent-unstuck stopped this call/)
   assert.match(firstError, /identical `bash` call repeated 3×/)
   assert.match(firstError, /Do this instead/)
 })
@@ -48,11 +48,11 @@ test("the second identical call warns without stopping", async () => {
 
   const first = await h.call("bash", { command: COMMAND }, { output: "same" })
   assert.equal(first.blocked, false)
-  assert.doesNotMatch(first.output, /\[unstuck\]/)
+  assert.doesNotMatch(first.output, /\[agent-unstuck\]/)
 
   const second = await h.call("bash", { command: COMMAND }, { output: "same" })
   assert.equal(second.blocked, false, "advisory, not a block")
-  assert.match(second.output, /\[unstuck\] identical `bash` call repeated 2×/)
+  assert.match(second.output, /\[agent-unstuck\] identical `bash` call repeated 2×/)
   assert.match(second.output, /next:/)
 })
 

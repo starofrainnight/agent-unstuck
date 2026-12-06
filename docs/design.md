@@ -168,9 +168,9 @@ The file is `agent-unstuck.jsonc`. Three constraints decide its shape:
    `JSON.parse` reports point at the wrong line, and that position is the only diagnostic a typo
    gets.
 
-The previous name, `unstuck.json`, is still read and logs a deprecation warning. A guard that
-silently stops reading its own config is worse than one that reads a deprecated path for a release;
-when both names exist the current one wins, and the old file is not even parsed.
+The file has exactly one name. An earlier release also read `unstuck.json`, and that fallback was
+dropped: two paths give two answers to "which file is it using?", and the fallback bought nothing
+but a saved `mv` at upgrade time.
 
 ## The content layer, and why its numbers are what they are
 
@@ -216,7 +216,7 @@ Two implementation details are load-bearing and easy to "simplify" away:
     writing a diagnostic script is classified as investigation, not as progress.
 11. **State resets.** `SessionState.beginTurn` on `chat.message`; nothing persists across sessions.
     The last answer is the single exception, anchored to the epoch — see "The third clock".
-12. **Observable.** `src/trace.ts` plus `bin/unstuck.mjs`. Every verdict is logged with the measured
+12. **Observable.** `src/trace.ts` plus `bin/agent-unstuck.mjs`. Every verdict is logged with the measured
     quantity, the limit and the evidence; a block or abort shows all three to the model as well.
 13. **The model is judged on its own output.** `answer-loop` in `src/step.ts`, fed by the text
     channel of `ContentState`; a loop made only of answers has no call for any other layer to see.
@@ -228,8 +228,8 @@ Two implementation details are load-bearing and easy to "simplify" away:
 | Zero-reasoning detection missing | `src/step.ts`, guarded on "provider has reported reasoning at least once" | `test/step.test.ts` |
 | Fail-open without recovery or record | `fail()` logs, counts, and self-fuses; trace records every internal error | `test/scenario.test.ts` |
 | Read-only exploration uncapped | `read-stagnation` counts `read`/`grep`/`glob` as investigation | `test/detectors.test.ts` |
-| No allowlist / one-shot pass | `allow` globs, `sessionPasses`, `UNSTUCK_ALLOW` | `test/config.test.ts` |
-| State only in memory, so no audit trail | per-session JSONL verdict log + `unstuck report`; the state itself stays memory-resident on purpose | `test/scenario.test.ts` |
+| No allowlist / one-shot pass | `allow` globs, `sessionPasses`, `AGENT_UNSTUCK_ALLOW` | `test/config.test.ts` |
+| State only in memory, so no audit trail | per-session JSONL verdict log + `agent-unstuck report`; the state itself stays memory-resident on purpose | `test/scenario.test.ts` |
 | Detectors not individually switchable | `detectors.<id>.enabled` | `test/config.test.ts` |
 | No summary of what happened | `session.idle` summary record and CLI listing | `test/scenario.test.ts` |
 

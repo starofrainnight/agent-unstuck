@@ -64,7 +64,7 @@ export interface HarnessOptions {
 let counter = 0
 
 export async function createHarness(options: HarnessOptions = {}): Promise<Harness> {
-  const directory = mkdtempSync(join(tmpdir(), "unstuck-test-"))
+  const directory = mkdtempSync(join(tmpdir(), "agent-unstuck-test-"))
   mkdirSync(join(directory, ".opencode"), { recursive: true })
   writeFileSync(
     join(directory, ".opencode", options.configName ?? CONFIG_FILE),

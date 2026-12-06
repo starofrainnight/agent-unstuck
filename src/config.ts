@@ -2,7 +2,7 @@ import { existsSync, readFileSync } from "node:fs"
 import { homedir } from "node:os"
 import { join } from "node:path"
 import { parseJsonc } from "./jsonc"
-import { CONFIG_FILE, LEGACY_CONFIG_FILE } from "./paths"
+import { CONFIG_FILE } from "./paths"
 import type { DetectorId, Phase } from "./types"
 
 /**
@@ -165,7 +165,7 @@ interface RawConfig {
 
 export function defaultTraceDir(env: Env): string {
   const stateHome = env.XDG_STATE_HOME || join(homedir(), ".local", "state")
-  return join(stateHome, "opencode-unstuck")
+  return join(stateHome, "opencode-agent-unstuck")
 }
 
 export function parsePhase(value: unknown): Phase {
@@ -254,23 +254,13 @@ function readConfigFile(path: string, warn: (message: string) => void): RawConfi
 }
 
 /**
- * Read one scope's tuning file, preferring the current name.
+ * Read one scope's tuning file.
  *
- * The previous name is still read: an operator who installed 0.2 already has
- * the file on disk, and a guard that quietly stops reading its own config is
- * worse than one that reads a deprecated path for a release. The warning names
- * the rename instead of making the file's disappearance a mystery.
+ * Exactly one name, deliberately. A second, deprecated path would leave an
+ * operator asking which file won, and would buy only a saved `mv` at upgrade.
  */
 function readConfigLayer(directory: string, warn: (message: string) => void): RawConfig {
-  const current = join(directory, CONFIG_FILE)
-  if (existsSync(current)) return readConfigFile(current, warn)
-
-  const legacy = join(directory, LEGACY_CONFIG_FILE)
-  if (existsSync(legacy)) {
-    warn(`${legacy} is deprecated: rename it to ${CONFIG_FILE}`)
-    return readConfigFile(legacy, warn)
-  }
-  return {}
+  return readConfigFile(join(directory, CONFIG_FILE), warn)
 }
 
 function applyLayer(config: ResolvedConfig, raw: RawConfig): void {
@@ -328,21 +318,26 @@ export function resolveConfig(input: {
   applyLayer(config, readConfigLayer(join(input.directory, ".opencode"), warn))
   if (input.options) applyLayer(config, input.options as RawConfig)
 
-  if (env.UNSTUCK_DISABLE && toBoolean(env.UNSTUCK_DISABLE, false)) config.enabled = false
-  if (env.UNSTUCK_TRACE !== undefined) config.trace = toBoolean(env.UNSTUCK_TRACE, config.trace)
-  if (env.UNSTUCK_TRACE_DIR) {
-    config.traceDir = env.UNSTUCK_TRACE_DIR.replace(/^~(?=\/|$)/, homedir())
+  if (env.AGENT_UNSTUCK_DISABLE && toBoolean(env.AGENT_UNSTUCK_DISABLE, false)) config.enabled = false
+  if (env.AGENT_UNSTUCK_TRACE !== undefined) {
+    config.trace = toBoolean(env.AGENT_UNSTUCK_TRACE, config.trace)
   }
-  if (env.UNSTUCK_ALLOW) {
-    for (const entry of env.UNSTUCK_ALLOW.split(",")) {
+  if (env.AGENT_UNSTUCK_TRACE_DIR) {
+    config.traceDir = env.AGENT_UNSTUCK_TRACE_DIR.replace(/^~(?=\/|$)/, homedir())
+  }
+  if (env.AGENT_UNSTUCK_ALLOW) {
+    for (const entry of env.AGENT_UNSTUCK_ALLOW.split(",")) {
       if (entry.trim()) config.allow.push(entry.trim())
     }
   }
-  if (env.UNSTUCK_SESSION_PASSES !== undefined) {
-    config.sessionPasses = toNumber(env.UNSTUCK_SESSION_PASSES, config.sessionPasses)
+  if (env.AGENT_UNSTUCK_SESSION_PASSES !== undefined) {
+    config.sessionPasses = toNumber(env.AGENT_UNSTUCK_SESSION_PASSES, config.sessionPasses)
   }
-  if (env.UNSTUCK_ABORT_AFTER_BLOCKS !== undefined) {
-    config.abortAfterBlocks = toNumber(env.UNSTUCK_ABORT_AFTER_BLOCKS, config.abortAfterBlocks)
+  if (env.AGENT_UNSTUCK_ABORT_AFTER_BLOCKS !== undefined) {
+    config.abortAfterBlocks = toNumber(
+      env.AGENT_UNSTUCK_ABORT_AFTER_BLOCKS,
+      config.abortAfterBlocks,
+    )
   }
   if (env.AGENT_PHASE) config.phase = parsePhase(env.AGENT_PHASE)
 

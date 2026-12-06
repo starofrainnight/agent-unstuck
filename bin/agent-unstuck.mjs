@@ -3,10 +3,10 @@
  * Reads the trigger log agent-unstuck writes, so "why was I blocked?" has an
  * answer after the fact. Black-box enforcement cannot be maintained.
  *
- *   unstuck                       list sessions
- *   unstuck report <sessionID>    explain one session
- *   unstuck --dir <path>          override the trace directory
- *   unstuck --json                machine-readable output
+ *   agent-unstuck                 list sessions
+ *   agent-unstuck report <id>     explain one session
+ *   agent-unstuck --dir <path>    override the trace directory
+ *   agent-unstuck --json          machine-readable output
  */
 
 import { existsSync, readFileSync, readdirSync } from "node:fs"
@@ -15,7 +15,7 @@ import { join } from "node:path"
 
 function defaultDir() {
   const stateHome = process.env.XDG_STATE_HOME || join(homedir(), ".local", "state")
-  return join(stateHome, "opencode-unstuck")
+  return join(stateHome, "opencode-agent-unstuck")
 }
 
 function parseArgs(argv) {
@@ -163,10 +163,10 @@ function printReport(sessions, sessionID, asJson) {
 
 const args = parseArgs(process.argv.slice(2))
 if (args.command === "help") {
-  console.log("usage: unstuck [list] | unstuck report <sessionID> [--dir <path>] [--json]")
+  console.log("usage: agent-unstuck [list] | agent-unstuck report <sessionID> [--dir <path>] [--json]")
 } else if (args.command === "error") {
   console.error(`unknown command: ${args.session}`)
-  console.error("usage: unstuck [list] | unstuck report <sessionID> [--dir <path>] [--json]")
+  console.error("usage: agent-unstuck [list] | agent-unstuck report <sessionID> [--dir <path>] [--json]")
   process.exitCode = 2
 } else {
   const sessions = readSessions(args.dir)

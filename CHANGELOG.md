@@ -16,9 +16,12 @@ reasoning behind an observable change stays in [docs/design.md](docs/design.md).
 
 ### Changed
 
-- The configuration file is `agent-unstuck.jsonc`, named after the plugin; the previous
-  `unstuck.json` is still read and warns until it is renamed.
+- The configuration file is `agent-unstuck.jsonc`; `unstuck.json` is no longer read.
 - Configuration files accept comments and trailing commas.
+- Environment variables are prefixed `AGENT_UNSTUCK_`.
+- The report CLI is `agent-unstuck`, not `unstuck`.
+- The trace directory defaults to `opencode-agent-unstuck`.
+- Warnings, advisories and block messages name `agent-unstuck` instead of `unstuck`.
 
 ### Fixed
 

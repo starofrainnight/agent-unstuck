@@ -107,6 +107,20 @@ test("every detector is named in both the usage surface and the design", () => {
   assert.deepEqual(missing, [], "a rule nobody can find is a rule that surprises its user")
 })
 
+test("the environment variables in the README are the ones the loader reads", () => {
+  // A renamed variable that the documentation keeps under its old name is a
+  // switch that silently does nothing, which is the failure this guards against.
+  const names = /AGENT_UNSTUCK_[A-Z_]+/g
+  const documented = [...new Set(read("README.md").match(names) ?? [])].sort()
+  const implemented = [...new Set(read("src/config.ts").match(names) ?? [])].sort()
+
+  assert.deepEqual(
+    documented,
+    implemented,
+    "the variable table and `src/config.ts` must list the same names",
+  )
+})
+
 test("the highest released version in the changelog is the version in package.json", () => {
   const changelog = read("CHANGELOG.md")
   const declared = (JSON.parse(read("package.json")) as { version: string }).version

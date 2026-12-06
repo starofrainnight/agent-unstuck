@@ -12,7 +12,7 @@ import { createHarness } from "./harness"
  */
 
 test("the incident leaves an auditable trace and a readable report", async () => {
-  const traceDir = mkdtempSync(join(tmpdir(), "unstuck-trace-"))
+  const traceDir = mkdtempSync(join(tmpdir(), "agent-unstuck-trace-"))
   const h = await createHarness({ config: { trace: true, traceDir } })
 
   for (let attempt = 0; attempt < 12; attempt++) {
@@ -32,7 +32,7 @@ test("the incident leaves an auditable trace and a readable report", async () =>
 
   const json = execFileSync(
     process.execPath,
-    [join(process.cwd(), "bin", "unstuck.mjs"), "--dir", traceDir, "--json"],
+    [join(process.cwd(), "bin", "agent-unstuck.mjs"), "--dir", traceDir, "--json"],
     { encoding: "utf8" },
   )
   const sessions = JSON.parse(json)
@@ -62,7 +62,7 @@ test("a shell-driven edit counts as progress, a no-op touch does not", async () 
   const warn = await h.call("bash", { command: "make" }, { output: "error: return type" })
   const stop = await h.call("bash", { command: "make" }, { output: "error: return type" })
   assert.equal(warn.blocked, false)
-  assert.match(warn.output, /\[unstuck\] identical `bash` call repeated 2×/)
+  assert.match(warn.output, /\[agent-unstuck\] identical `bash` call repeated 2×/)
   assert.equal(stop.blocked, true)
 })
 

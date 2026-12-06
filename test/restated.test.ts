@@ -38,7 +38,7 @@ test("three steps that restate the same reasoning draw a note", async () => {
 
   await reasoningStep(h, BASE, 4)
   const note = await h.systemPrompt()
-  assert.match(note, /\[unstuck\] 3 consecutive steps restated the previous step's reasoning/)
+  assert.match(note, /\[agent-unstuck\] 3 consecutive steps restated the previous step's reasoning/)
   assert.match(note, /the single fact you still lack/)
 })
 

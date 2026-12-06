@@ -17,7 +17,7 @@
     "LICENSE"
   ],
   "bin": {
-    "unstuck": "./bin/unstuck.mjs"
+    "agent-unstuck": "./bin/agent-unstuck.mjs"
   },
   "engines": {
     "node": ">=18"
@@ -26,7 +26,7 @@
     "test": "node --import tsx --test test/*.test.ts",
     "typecheck": "tsc --noEmit",
     "check": "npm run typecheck && npm test",
-    "report": "node bin/unstuck.mjs"
+    "report": "node bin/agent-unstuck.mjs"
   },
   "peerDependencies": {
     "@opencode-ai/plugin": ">=1.1.0"

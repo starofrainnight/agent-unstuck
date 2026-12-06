@@ -49,7 +49,7 @@ test("a step that repeats one sentence is warned, then aborted", async () => {
 
   // The advisory fired first: the step had already crossed the warn threshold.
   const note = await h.systemPrompt()
-  assert.match(note, /\[unstuck\] this step's output has repeated a 4-character cycle/)
+  assert.match(note, /\[agent-unstuck\] this step's output has repeated a 4-character cycle/)
   assert.match(note, /Stop generating/)
 })
 
@@ -122,7 +122,7 @@ test("repetition can be switched off without switching off the other rules", asy
 })
 
 test("the abort is recorded with its evidence, not just announced", async () => {
-  const traceDir = mkdtempSync(join(tmpdir(), "unstuck-trace-"))
+  const traceDir = mkdtempSync(join(tmpdir(), "agent-unstuck-trace-"))
   const h = await createHarness({ config: { trace: true, traceDir } })
 
   await streamText(h, "Go. ", 4000)

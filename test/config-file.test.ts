@@ -24,7 +24,7 @@ interface Resolution {
 
 /** Resolve a project with the given files under `.opencode/`. */
 function resolve(files: Record<string, string>): Resolution {
-  const directory = mkdtempSync(join(tmpdir(), "unstuck-config-"))
+  const directory = mkdtempSync(join(tmpdir(), "agent-unstuck-config-"))
   mkdirSync(join(directory, ".opencode"), { recursive: true })
   for (const [name, body] of Object.entries(files)) {
     writeFileSync(join(directory, ".opencode", name), body)
@@ -50,24 +50,19 @@ test("the current file name is read, comments and all", () => {
   assert.deepEqual(warnings, [], "a config that parses must not warn")
 })
 
-test("the previous name is still read, and the warning names the rename", () => {
+test("the old name is not read: one file, one name", () => {
   const { sessionPasses, warnings } = resolve({ "unstuck.json": '{ "sessionPasses": 3 }' })
 
-  assert.equal(sessionPasses, 3, "an existing install keeps its tuning")
-  assert.ok(
-    warnings.some((message) => message.includes("unstuck.json") && message.includes("agent-unstuck.jsonc")),
-    "the operator is told which file to rename, not left to discover it",
+  assert.equal(
+    sessionPasses,
+    0,
+    "a guard that honours two file names has two answers to `which file is it using?`",
   )
-})
-
-test("the current name wins when both files exist", () => {
-  const { sessionPasses, warnings } = resolve({
-    "agent-unstuck.jsonc": '{ "sessionPasses": 1 }',
-    "unstuck.json": '{ "sessionPasses": 9 }',
-  })
-
-  assert.equal(sessionPasses, 1)
-  assert.deepEqual(warnings, [], "the deprecated file is not even read, so it is not complained about")
+  assert.deepEqual(
+    warnings,
+    [],
+    "the old file is not the config, so there is nothing to warn about",
+  )
 })
 
 test("a file holding only comments changes nothing", () => {

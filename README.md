@@ -89,8 +89,8 @@ One version note, verified on 1.19.6: the key is `plugin` (singular), and an ent
 key the host does not recognise is ignored silently — no guard, no warning — so check this first if
 nothing loads.
 
-Restart OpenCode. The guard is on by default; you will see `[unstuck]` in a tool result the first
-time it has something to say.
+Restart OpenCode. The guard is on by default; you will see `[agent-unstuck]` in a tool result the
+first time it has something to say.
 
 ---
 
@@ -172,15 +172,14 @@ to highest precedence:
 Both files are JSONC: comments and trailing commas are accepted, so a threshold can say why it was
 changed next to the number. A file that holds only comments is an empty configuration, not an error.
 
-The previous name, `unstuck.json`, is still read so an existing install keeps its tuning; it logs a
-warning naming the replacement, and is ignored when the new name is also present. The full default
-in one file, comments and all, is [examples/agent-unstuck.jsonc](examples/agent-unstuck.jsonc).
+The full default in one file, comments and all, is
+[examples/agent-unstuck.jsonc](examples/agent-unstuck.jsonc).
 ```jsonc
 {
   "enabled": true,
   "allow": ["bash:*git status*", "bash:npm run build", "read:*docs/*"],
   "trace": true,
-  "traceDir": "~/.local/state/opencode-unstuck",
+  "traceDir": "~/.local/state/opencode-agent-unstuck",
   "sessionPasses": 1,
   "abortAfterBlocks": 6,
   "phase": "main",
@@ -198,11 +197,11 @@ in one file, comments and all, is [examples/agent-unstuck.jsonc](examples/agent-
 | Variable | Effect |
 |---|---|
 | `AGENT_PHASE` | `main`, `verify_1`, `fix_2` — `verify*` relaxes stagnation detectors |
-| `UNSTUCK_DISABLE` | `1` turns the guard off for this process |
-| `UNSTUCK_ALLOW` | comma-separated `tool:glob` entries, appended to `allow` |
-| `UNSTUCK_SESSION_PASSES` | free passes per session, each downgrading one block to a warning |
-| `UNSTUCK_ABORT_AFTER_BLOCKS` | consecutive blocks before the session is aborted (`0` disables) |
-| `UNSTUCK_TRACE` / `UNSTUCK_TRACE_DIR` | enable/disable the trigger log, or move it |
+| `AGENT_UNSTUCK_DISABLE` | `1` turns the guard off for this process |
+| `AGENT_UNSTUCK_ALLOW` | comma-separated `tool:glob` entries, appended to `allow` |
+| `AGENT_UNSTUCK_SESSION_PASSES` | free passes per session, each downgrading one block to a warning |
+| `AGENT_UNSTUCK_ABORT_AFTER_BLOCKS` | consecutive blocks before the session is aborted (`0` disables) |
+| `AGENT_UNSTUCK_TRACE` / `AGENT_UNSTUCK_TRACE_DIR` | enable/disable the trigger log, or move it |
 
 `allow` patterns are anchored globs over the command for shell tools and over the path for file
 tools. Start a pattern with `*` to match anywhere in the subject:
@@ -224,16 +223,16 @@ itself, how to allowlist the action and which alternative to try.
 Every verdict is logged to one JSONL file per session, and can be read back:
 
 ```bash
-npx unstuck                      # sessions, with block, advisory and abort counts
-npx unstuck report ses_db9839d85 # why, with evidence, for one session
-npx unstuck --json               # same data, machine-readable
+npx agent-unstuck                      # sessions, with block, advisory and abort counts
+npx agent-unstuck report ses_db9839d85 # why, with evidence, for one session
+npx agent-unstuck --json               # same data, machine-readable
 ```
 
 A block is never a bare judgement. The agent receives the measured quantity, the configured limit,
 the evidence that produced it, and what to do instead:
 
 ```
-unstuck stopped this call: identical `bash` call repeated 3× with no workspace change
+agent-unstuck stopped this call: identical `bash` call repeated 3× with no workspace change
 
 Evidence (identical-call 3 of 3):
   - 2 prior occurrence(s) of this exact input in the last 2 actions
@@ -250,7 +249,7 @@ Do this instead:
      `allow: ["bash:<prefix>*"]` in `.opencode/agent-unstuck.jsonc`.
 
 To allow this action: add a `tool:glob` entry to `allow` in .opencode/agent-unstuck.jsonc. One free pass
-per session: UNSTUCK_SESSION_PASSES=1. Disable the guard: UNSTUCK_DISABLE=1.
+per session: AGENT_UNSTUCK_SESSION_PASSES=1. Disable the guard: AGENT_UNSTUCK_DISABLE=1.
 ```
 
 ---

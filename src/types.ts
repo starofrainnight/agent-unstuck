@@ -107,7 +107,7 @@ export interface Detection {
   actions: string[]
 }
 
-/** Recorded when a detector fires, kept for export and for `unstuck report`. */
+/** Recorded when a detector fires, kept for export and for `agent-unstuck report`. */
 export interface TriggerRecord {
   at: number
   seq: number

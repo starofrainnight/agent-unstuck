@@ -12,7 +12,7 @@ import type { ActionRecord, Intent } from "../src/types"
  * pinned to exact evidence, which the wiring tests cannot do.
  */
 
-const isolatedConfigHome = mkdtempSync(join(tmpdir(), "unstuck-config-"))
+const isolatedConfigHome = mkdtempSync(join(tmpdir(), "agent-unstuck-config-"))
 
 export function testConfig(overrides?: Record<string, unknown>): ResolvedConfig {
   return resolveConfig({

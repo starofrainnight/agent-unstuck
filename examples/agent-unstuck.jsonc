@@ -4,7 +4,7 @@
 //   ~/.config/opencode/agent-unstuck.jsonc   (global)
 //   <project>/.opencode/agent-unstuck.jsonc  (project)
 //   plugin options                          [["agent-unstuck", { ... }]]
-//   environment variables                   (UNSTUCK_*)
+//   environment variables                   (AGENT_UNSTUCK_*)
 //
 // Everything below is the default, written out so a key can be changed without
 // reading the source. Delete what you do not want to change.
@@ -16,7 +16,7 @@
   "allow": ["bash:*git status*", "bash:*git diff*", "bash:npm run build", "read:*docs/*"],
 
   "trace": true,
-  "traceDir": "~/.local/state/opencode-unstuck",
+  "traceDir": "~/.local/state/opencode-agent-unstuck",
 
   // Free passes: each one downgrades a block to a warning, once per session.
   "sessionPasses": 0,

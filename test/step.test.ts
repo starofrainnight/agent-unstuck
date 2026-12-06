@@ -25,7 +25,7 @@ test("zero-reasoning speaks once the count is proven observable", async () => {
   }
 
   const note = await h.systemPrompt()
-  assert.match(note, /\[unstuck\] 3 consecutive steps with no reasoning tokens/)
+  assert.match(note, /\[agent-unstuck\] 3 consecutive steps with no reasoning tokens/)
   assert.match(note, /say|state/i)
 
   // It survives the title generator's request and stops at the next step: a

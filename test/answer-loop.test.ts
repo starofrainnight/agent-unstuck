@@ -36,7 +36,7 @@ test("an answer that comes back unchanged draws one note, once", async () => {
 
   await answerStep(h, ANSWER, 2)
   const note = await h.systemPrompt()
-  assert.match(note, /\[unstuck\] 2 consecutive answers repeated the previous answer without acting/)
+  assert.match(note, /\[agent-unstuck\] 2 consecutive answers repeated the previous answer without acting/)
   assert.match(note, /answer-loop 2 of 2/)
   assert.match(note, /Do not send this answer again/)
 

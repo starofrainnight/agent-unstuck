@@ -1,5 +1,5 @@
 import type { ResolvedConfig } from "./config"
-import { CONFIG_FILE } from "./paths"
+import { BLOCK_PREFIX, CONFIG_FILE, ENV_PREFIX } from "./paths"
 import type { Detection } from "./types"
 
 /**
@@ -13,7 +13,7 @@ import type { Detection } from "./types"
 
 export function renderBlock(detection: Detection, config: ResolvedConfig): string {
   const lines: string[] = []
-  lines.push(`unstuck stopped this call: ${detection.summary}`)
+  lines.push(`${BLOCK_PREFIX}: ${detection.summary}`)
   lines.push("")
   lines.push(
     `Evidence (${detection.detector} ${detection.observed} of ${detection.threshold}):`,
@@ -30,7 +30,8 @@ export function renderBlock(detection: Detection, config: ResolvedConfig): strin
       : 'none configured yet, e.g. "bash:*git status*"'
   lines.push(
     `To allow this action: add a \`tool:glob\` entry to \`allow\` in .opencode/${CONFIG_FILE} (${configured}). ` +
-      "One free pass per session: UNSTUCK_SESSION_PASSES=1. Disable the guard: UNSTUCK_DISABLE=1.",
+      `One free pass per session: ${ENV_PREFIX}SESSION_PASSES=1. ` +
+      `Disable the guard: ${ENV_PREFIX}DISABLE=1.`,
   )
 
   return lines.join("\n")
@@ -41,7 +42,7 @@ export function renderAdvisory(detection: Detection): string {
   const next = detection.actions[0] ?? ""
   return [
     "",
-    `[unstuck] ${detection.summary} (${detection.detector} ${detection.observed} of ${detection.threshold})`,
+    `[agent-unstuck] ${detection.summary} (${detection.detector} ${detection.observed} of ${detection.threshold})`,
     `  next: ${next}`,
   ].join("\n")
 }
@@ -59,7 +60,7 @@ export function renderSteering(detections: Detection[]): string {
   return detections
     .map(
       (detection) =>
-        `[unstuck] ${detection.summary} (${detection.detector} ${detection.observed} of ${detection.threshold}). ` +
+        `[agent-unstuck] ${detection.summary} (${detection.detector} ${detection.observed} of ${detection.threshold}). ` +
         `${detection.actions[0] ?? ""}`,
     )
     .join("\n")

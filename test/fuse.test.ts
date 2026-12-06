@@ -63,6 +63,6 @@ test("an abort is recorded with its cause, and the block still reaches the agent
   const results = []
   for (let i = 0; i < 8; i++) results.push(await h.call("bash", { command: "npm test" }, FAILING))
 
-  assert.match(results[7]?.error ?? "", /^unstuck stopped this call/)
+  assert.match(results[7]?.error ?? "", /^agent-unstuck stopped this call/)
   assert.equal(h.aborts.length, 1)
 })
