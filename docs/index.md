@@ -8,6 +8,7 @@ usage surface is [README.md](../README.md), which also lists the rest of the doc
 |---|---|
 | [design.md](design.md) | The design document: the failure classes the guard separates, the four-stage method that decides before it accounts, the two contracts for actions and steps, the calibration behind the content thresholds, the principles mapped to the code that implements them, and what is deliberately not implemented. |
 | [index.md](index.md) | This page — the contents of this directory. |
+| [release-0.4.2.md](release-0.4.2.md) | The 0.4.2 release note in full: why `same-output` reads the payload rather than the rendering, the three changes, the one behaviour an operator now sees, and the boundaries that stay. |
 
 ## Keeping this index true
 
