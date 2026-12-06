@@ -6,9 +6,11 @@
  * end at all. These rules judge the step's own generated text instead.
  *
  * Adapted from dsh-loop-guard (https://github.com/MrWeiCodes/dsh-loop-guard,
- * MIT). The algorithms are kept, along with the three measurements that
- * justify their shape — dropping the reasoning behind them would leave rules
- * that look arbitrary and get "simplified" back into false positives:
+ * MIT); the upstream copyright and permission notice is reproduced in
+ * `THIRD-PARTY-NOTICES.md`. The algorithms are kept, along with the three
+ * measurements that justify their shape — dropping the reasoning behind them
+ * would leave rules that look arbitrary and get "simplified" back into false
+ * positives:
  *
  *  1. **Exactness, not a ratio.** A coverage measure over repeated n-grams reads
  *     0.72 for a 40-row markdown table, 0.76 for a log listing, 0.82 for

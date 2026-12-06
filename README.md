@@ -379,7 +379,9 @@ The content-level rules — exact trailing periodicity with its period cap, the 
 and its concentration guard, and cross-step n-gram containment — are adapted from
 [dsh-loop-guard](https://github.com/MrWeiCodes/dsh-loop-guard) by MrWeiCodes (MIT). The failure
 shapes and the thresholds come from that project's measurements on real reproductions; the
-adaptation to OpenCode's part stream and the abort escalation are this project's.
+adaptation to OpenCode's part stream and the abort escalation are this project's. The ported code and
+the upstream notice, reproduced in full, are listed in
+[THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
 
 ## License
 

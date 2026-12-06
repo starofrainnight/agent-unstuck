@@ -15,6 +15,7 @@ const DOCUMENTS = [
   "README.md",
   "AGENTS.md",
   "CHANGELOG.md",
+  "THIRD-PARTY-NOTICES.md",
   ...readdirSync(join(ROOT, "docs"))
     .filter((name) => name.endsWith(".md"))
     .map((name) => `docs/${name}`),
