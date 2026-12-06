@@ -94,6 +94,23 @@ test("the phase is matched by prefix, so the old spelling still parses", () => {
   assert.equal(parsePhase("main"), "main")
 })
 
+test("a phase the guard does not know falls back to the strictest one", () => {
+  // `AGENT_PHASE` is a name other harnesses use too (`dev_harness` writes
+  // `mutate` / `autorepair`, LLM-Forge `phase2`). Reading one of those as
+  // acceptance work would loosen the guard for a phase it knows nothing about,
+  // so the fallback may only ever be `main`.
+  assert.equal(parsePhase("mutate"), "main")
+  assert.equal(parsePhase("autorepair"), "main")
+  assert.equal(parsePhase("phase2"), "main")
+  assert.equal(parsePhase(""), "main")
+  assert.equal(parsePhase(undefined), "main")
+  assert.equal(parsePhase(42), "main")
+
+  // Case and the suffix are not signals either: the harness owns both.
+  assert.equal(parsePhase("VERIFY"), "verify")
+  assert.equal(parsePhase("FIX-2"), "fix")
+})
+
 test("the phase variable is not namespaced, and grows no second spelling", async () => {
   // `AGENT_PHASE` describes the task, not this plugin (`src/paths.ts`), so the
   // guard must not quietly accept a prefixed variant that nothing documents.

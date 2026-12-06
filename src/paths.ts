@@ -31,6 +31,13 @@ export const ENV_PREFIX = "AGENT_UNSTUCK_"
  *
  * The value is read by prefix (`verify*`, `fix*`): `verify`, `verify-1` and the
  * earlier `verify_1` all mean acceptance work, and the suffix is the harness's.
+ *
+ * The name is not ours alone. Other harnesses export a task context under the
+ * same `AGENT_*` family — `dev_harness` sets `AGENT_PHASE` to `mutate` or
+ * `autorepair`, LLM-Forge to `phase2` — with vocabularies that have nothing to
+ * do with this one. That is why a value the guard does not recognise resolves to
+ * `main`: a phase we know nothing about may leave the guard as strict as its
+ * defaults, never laxer.
  */
 export const PHASE_ENV = "AGENT_PHASE"
 

@@ -175,6 +175,16 @@ export function defaultTraceDir(env: Env): string {
   return join(stateHome, "opencode-agent-unstuck")
 }
 
+/**
+ * The phase is matched by prefix and case-insensitively, because the suffix
+ * belongs to whoever launches the agent: `verify-1`, `verify_1`, `VERIFY` and a
+ * bare `verify` are one thing.
+ *
+ * Anything else is `main`, including the vocabularies of other harnesses that
+ * use the same variable name (`paths.ts` names them). The fallback direction is
+ * deliberate: an unrecognised phase can only leave the guard as strict as its
+ * defaults.
+ */
 export function parsePhase(value: unknown): Phase {
   if (typeof value !== "string") return "main"
   if (/^verify/i.test(value)) return "verify"
