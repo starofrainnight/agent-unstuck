@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto"
+import stringify from "safe-stable-stringify"
 
 /**
  * Normalization is the first line of defense against evasion.
@@ -170,17 +171,6 @@ export function hashOutput(text: string): string {
   return shortHash(text.length > OUTPUT_SCAN_LIMIT ? text : normalizeOutput(text))
 }
 
-/** Key order must not affect the hash, so serialize with sorted keys. */
-function stableStringify(value: unknown): string {
-  if (value === null || typeof value !== "object") return JSON.stringify(value) ?? "null"
-  if (Array.isArray(value)) return `[${value.map(stableStringify).join(",")}]`
-
-  const entries = Object.entries(value as Record<string, unknown>)
-    .filter(([, v]) => v !== undefined)
-    .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
-  return `{${entries.map(([k, v]) => `${JSON.stringify(k)}:${stableStringify(v)}`).join(",")}}`
-}
-
 /**
  * Model-authored prose. It varies freely between otherwise identical actions
  * and must never contribute to an action's identity.
@@ -272,7 +262,10 @@ export function normalizeCall(tool: string, args: unknown): NormalizedCall {
   const target =
     asString(a.filePath) || asString(a.path) || asString(a.pattern) || asString(a.query)
   return {
-    key: `${t}\u0000${shortHash(stableStringify(filtered))}`,
+    // Key order must not affect the identity: `{a:1,b:2}` and `{b:2,a:1}` are
+    // the same call. `safe-stable-stringify` sorts keys and drops `undefined`
+    // members the way `JSON.stringify` does.
+    key: `${t}\u0000${shortHash(stringify(filtered))}`,
     label: target ? `${t} ${shortLabel(target, 70)}` : t,
     command,
   }

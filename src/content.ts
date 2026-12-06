@@ -30,6 +30,8 @@
  * through the same rules the live guard applies.
  */
 
+import { LRUCache } from "lru-cache"
+
 /** Fixed window for the cross-step similarity measure, in characters. */
 export const GRAM_SIZE = 4
 
@@ -630,7 +632,7 @@ class StepAccumulator {
  * would hide exactly the loop this layer exists for.
  */
 export class ContentState {
-  private readonly tracks = new Map<string, ContentTrack>()
+  private readonly tracks = new LRUCache<string, ContentTrack>({ max: PART_LIMIT })
   private readonly reasoning = new StepAccumulator()
   private readonly text = new StepAccumulator()
   /** Consecutive steps that restated their predecessor's reasoning. */
@@ -649,19 +651,10 @@ export class ContentState {
   /** The accumulator for one part, created on first sight. */
   track(partID: string, kind: "text" | "reasoning"): ContentTrack {
     const existing = this.tracks.get(partID)
-    if (existing) {
-      // Refresh its position so the oldest part is the one evicted.
-      this.tracks.delete(partID)
-      this.tracks.set(partID, existing)
-      return existing
-    }
+    if (existing) return existing
 
     const created = new ContentTrack(kind, kind === "reasoning" ? REASONING_LIMITS : TEXT_LIMITS)
     this.tracks.set(partID, created)
-    if (this.tracks.size > PART_LIMIT) {
-      const oldest = this.tracks.keys().next()
-      if (!oldest.done) this.tracks.delete(oldest.value)
-    }
     return created
   }
 

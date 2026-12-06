@@ -170,6 +170,10 @@ The file is `agent-unstuck.jsonc`. Two constraints decide its shape:
    byte-order mark, escaped quotes and comment markers inside strings, each one a bug we would have
    kept fixing. Dependencies are taken wherever a library is better maintained than the code it
    replaces (`AGENTS.md`); this was the first case, and the cost is one `npm install`.
+   The same reasoning replaced three hand-written "evict the oldest key" maps with `lru-cache` and
+   the nine-line key-sorted serializer with `safe-stable-stringify` — general problems with
+   maintained answers. The `allow` matcher stays hand-written on purpose; see `src/config.ts` for
+   the measured reason `picomatch` does not match how `allow` entries are read.
 
 `src/jsonc.ts` keeps the decisions that are the plugin's rather than the format's: trailing commas
 allowed, a file of comments alone is `{}`, and a failure is reported as a line and a column. The

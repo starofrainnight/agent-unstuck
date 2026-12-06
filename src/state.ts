@@ -1,3 +1,4 @@
+import { LRUCache } from "lru-cache"
 import { ContentState } from "./content"
 import type { ActionRecord, Detection, TriggerRecord, TriggerSource } from "./types"
 
@@ -231,32 +232,29 @@ export class SessionState {
 
 /**
  * Sessions are keyed by id and evicted least-recently-used. Sub-agents create
- * many short-lived sessions, so an unbounded map is a real leak.
+ * many short-lived sessions, so an unbounded map is a real leak. `lru-cache`
+ * evicts the genuinely least-recently-used entry; the hand-written version this
+ * replaces was a `delete` plus "drop the first key" dance, repeated in
+ * `MutationTracker` and in the content tracks.
  */
 export class SessionStore {
-  private sessions = new Map<string, SessionState>()
+  private readonly sessions: LRUCache<string, SessionState>
 
-  constructor(private readonly limit = 32) {}
+  constructor(limit = 32) {
+    this.sessions = new LRUCache({ max: limit })
+  }
 
   get(id: string, allowOnce = 0): SessionState {
     const existing = this.sessions.get(id)
-    if (existing) {
-      this.sessions.delete(id)
-      this.sessions.set(id, existing)
-      return existing
-    }
+    if (existing) return existing
 
     const created = new SessionState(id, allowOnce)
     this.sessions.set(id, created)
-    if (this.sessions.size > this.limit) {
-      const oldest = this.sessions.keys().next()
-      if (!oldest.done) this.sessions.delete(oldest.value)
-    }
     return created
   }
 
   peek(id: string): SessionState | undefined {
-    return this.sessions.get(id)
+    return this.sessions.peek(id)
   }
 
   all(): SessionState[] {

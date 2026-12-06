@@ -1,4 +1,5 @@
 import { readFileSync, statSync } from "node:fs"
+import { LRUCache } from "lru-cache"
 import { classifyIntent } from "./intent"
 import { normalizeCall, shortHash } from "./normalize"
 import type { SessionState } from "./state"
@@ -60,17 +61,14 @@ export interface MutationTracker {
  * the safe direction is to assume progress and let the action pass.
  */
 export function createMutationTracker(): MutationTracker {
-  const hashes = new Map<string, string>()
+  // `lru-cache` keeps the map bounded, and `set` on a key that exists refreshes
+  // its recency — which is what "recently seen path" has to mean when the cap
+  // is 512 and a build touches more files than that.
+  const hashes = new LRUCache<string, string>({ max: TRACKED_PATHS })
 
   const remember = (path: string, hash: string): boolean => {
-    const previous = hashes.get(path)
-    if (previous === hash) return false
-    hashes.delete(path)
+    if (hashes.get(path) === hash) return false
     hashes.set(path, hash)
-    if (hashes.size > TRACKED_PATHS) {
-      const oldest = hashes.keys().next()
-      if (!oldest.done) hashes.delete(oldest.value)
-    }
     return true
   }
 

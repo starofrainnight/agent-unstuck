@@ -50,7 +50,8 @@ unrelated work and are unaffected: the guard refuses repeats, not activity.
 ## Install
 
 Requires OpenCode 1.x (the `@opencode-ai/plugin` hook API). Runtime dependencies are listed in
-`package.json` — today `jsonc-parser`, the parser VS Code runs on its own settings.
+`package.json` — today `jsonc-parser` (the parser VS Code runs on its own settings), `lru-cache`
+and `safe-stable-stringify`.
 
 **From a local checkout** — point the plugin array at the entry file:
 
@@ -333,7 +334,7 @@ Decisions worth flagging, with the reason:
 
 ```bash
 npm install
-npm run check      # typecheck + 131 tests
+npm run check      # typecheck + 135 tests
 npm test
 ```
 

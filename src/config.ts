@@ -330,7 +330,7 @@ export function resolveConfig(input: {
     phase: parsePhase(env[PHASE_ENV]),
     sessionPasses: 0,
     abortAfterBlocks: 6,
-    detectors: JSON.parse(JSON.stringify(DEFAULT_DETECTORS)) as Record<DetectorId, DetectorConfig>,
+    detectors: structuredClone(DEFAULT_DETECTORS),
   }
 
   // Lowest to highest precedence: global file, project file, plugin options,
@@ -369,11 +369,12 @@ export function resolveConfig(input: {
  * Translate a `tool:glob` allowlist entry into a matcher.
  *
  * Wildcards count characters, not path segments: this matches commands, not
- * file trees, so `*` spanning `/` is the useful behavior. That is also why this
- * is twenty lines rather than `picomatch`: every glob library stops `*` at `/`,
- * and `read:*docs/*` is meant to match `docs/a/b`. Swapping one in would change
- * what an operator's existing `allow` entries match — a break dressed as a
- * refactor (`AGENTS.md` asks for this note).
+ * file trees, so `*` spanning `/` is the useful behavior. `picomatch` was tried
+ * here and rejected on measurement: `{ bash: true }` does let `*` cross `/`,
+ * but its compiled matcher also refuses `.` and `..` path segments, so `*`
+ * fails on `./run.sh` — the most ordinary way a command starts. Swapping it in
+ * would change what an operator's existing `allow` entries match, which is a
+ * break dressed as a refactor (`AGENTS.md` asks for this note).
  */
 function globToRegExp(pattern: string): RegExp {
   let source = ""

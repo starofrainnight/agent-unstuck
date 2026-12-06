@@ -29,7 +29,9 @@
     "report": "node bin/agent-unstuck.mjs"
   },
   "dependencies": {
-    "jsonc-parser": "^3.3.1"
+    "jsonc-parser": "^3.3.1",
+    "lru-cache": "^10.4.3",
+    "safe-stable-stringify": "^2.5.0"
   },
   "peerDependencies": {
     "@opencode-ai/plugin": ">=1.1.0"

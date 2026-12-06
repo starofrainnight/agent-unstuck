@@ -51,6 +51,14 @@ test("behavioral argument changes do change identity", () => {
   assert.notEqual(a.key, b.key)
 })
 
+test("argument order does not change the identity of an unknown tool", () => {
+  // The generic path serializes the filtered arguments with sorted keys: an MCP
+  // tool called with `{query, limit}` and then `{limit, query}` is the same call.
+  const a = normalizeCall("mcp_search", { query: "x", limit: 10 })
+  const b = normalizeCall("mcp_search", { limit: 10, query: "x" })
+  assert.equal(a.key, b.key)
+})
+
 test("write identity includes content, not just the path", () => {
   const a = normalizeCall("write", { filePath: "/tmp/a.c", content: "int a;" })
   const b = normalizeCall("write", { filePath: "/tmp/a.c", content: "int b;" })
