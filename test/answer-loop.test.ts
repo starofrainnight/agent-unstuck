@@ -148,7 +148,7 @@ test("the note reaches the request that starts the next turn", async () => {
 })
 
 test("acceptance work is exempt: re-describing the deliverable is the job", async () => {
-  const h = await createHarness({ env: { AGENT_PHASE: "verify-1" } })
+  const h = await createHarness({ env: { AGENT_UNSTUCK_PHASE: "verify-1" } })
 
   for (let step = 1; step <= 5; step++) await answerStep(h, ANSWER, step)
 

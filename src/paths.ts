@@ -20,27 +20,23 @@ export const CONFIG_FILE = "agent-unstuck.jsonc"
 export const ENV_PREFIX = "AGENT_UNSTUCK_"
 
 /**
- * The phase variable is the exception: no prefix, on purpose.
- *
- * Every other variable *configures this guard*; this one *describes the task*
- * the agent is in — a fact whoever launched it knows, and the guard only
- * consumes. A harness that drives several guards, or restarts one mid-run, sets
- * `AGENT_PHASE` once and every consumer reads the same value instead of learning
- * each guard's prefix. It is an input contract, not a plugin setting, so it must
- * not be renamed along with the `AGENT_UNSTUCK_*` family.
+ * The phase variable differs in meaning, not in name: it describes the task the
+ * agent is in — a fact whoever launched it knows and the guard only consumes —
+ * while every other variable configures this guard. It still carries the prefix,
+ * because a name a shell exports is a name this plugin owns; the task vocabulary
+ * is passed in through it, not the other way round.
  *
  * The value is a name from a closed vocabulary, matched exactly: `main`,
  * `verify`, `fix`, each of the last two optionally followed by a kebab suffix
  * (`verify-1`). The suffix is the harness's; the spelling is the file's.
  *
- * The name is not ours alone. Other harnesses export a task context under the
- * same `AGENT_*` family — `dev_harness` sets `AGENT_PHASE` to `mutate` or
- * `autorepair`, LLM-Forge to `phase2` — with vocabularies that have nothing to
- * do with this one. That is why a value the guard does not recognise resolves to
- * `main`: a phase we know nothing about may leave the guard as strict as its
+ * Other harnesses describe a task under their own names (`dev_harness`:
+ * `mutate` / `autorepair`; LLM-Forge: `phase2`) with vocabularies that have
+ * nothing to do with this one, and a value the guard does not recognise resolves
+ * to `main`: a phase we know nothing about may leave the guard as strict as its
  * defaults, never laxer.
  */
-export const PHASE_ENV = "AGENT_PHASE"
+export const PHASE_ENV = "AGENT_UNSTUCK_PHASE"
 
 /**
  * The first line of every block. `src/index.ts` reads it back to tell its own

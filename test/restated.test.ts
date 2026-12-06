@@ -102,7 +102,7 @@ test("short reasoning is not judged: there is not enough material to compare", a
 })
 
 test("acceptance work is exempt: re-reading the same deliverable is the job", async () => {
-  const h = await createHarness({ env: { AGENT_PHASE: "verify-1" } })
+  const h = await createHarness({ env: { AGENT_UNSTUCK_PHASE: "verify-1" } })
 
   for (let step = 1; step <= 5; step++) await reasoningStep(h, BASE, step)
   assert.equal(await h.systemPrompt(), "")

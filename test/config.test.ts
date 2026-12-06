@@ -76,8 +76,8 @@ test("verification phase tolerates read-heavy work", async () => {
   }
 })
 
-test("AGENT_PHASE is honored without any config file", async () => {
-  const h = await createHarness({ env: { AGENT_PHASE: "verify-2" } })
+test("AGENT_UNSTUCK_PHASE is honored without any config file", async () => {
+  const h = await createHarness({ env: { AGENT_UNSTUCK_PHASE: "verify-2" } })
   for (let index = 0; index < 30; index++) {
     const result = await h.call("read", { filePath: `/repo/x_${index}.ts` }, { output: `c${index}` })
     assert.equal(result.blocked, false)
@@ -103,10 +103,10 @@ test("the phase is a closed vocabulary, matched exactly", () => {
 })
 
 test("a phase the guard does not know falls back to the strictest one", () => {
-  // `AGENT_PHASE` is a name other harnesses use too (`dev_harness` writes
-  // `mutate` / `autorepair`, LLM-Forge `phase2`). Reading one of those as
-  // acceptance work would loosen the guard for a phase it knows nothing about,
-  // so the fallback may only ever be `main`.
+  // Other harnesses describe their own task with words that mean nothing here
+  // (`dev_harness` writes `mutate` / `autorepair`, LLM-Forge `phase2`). Reading
+  // one of those as acceptance work would loosen the guard for a phase it knows
+  // nothing about, so the fallback may only ever be `main`.
   assert.equal(parsePhase("mutate"), "main")
   assert.equal(parsePhase("autorepair"), "main")
   assert.equal(parsePhase("phase2"), "main")
@@ -115,10 +115,11 @@ test("a phase the guard does not know falls back to the strictest one", () => {
   assert.equal(parsePhase(42), "main")
 })
 
-test("the phase variable is not namespaced, and grows no second spelling", async () => {
-  // `AGENT_PHASE` describes the task, not this plugin (`src/paths.ts`), so the
-  // guard must not quietly accept a prefixed variant that nothing documents.
-  const h = await createHarness({ env: { AGENT_UNSTUCK_PHASE: "verify-1" } })
+test("only the prefixed phase name is read", async () => {
+  // The phase describes the task, not this plugin, but the name is still the
+  // plugin's (`src/paths.ts`): a bare `AGENT_PHASE` is somebody else's variable
+  // and must not relax a guard that never agreed to read it.
+  const h = await createHarness({ env: { AGENT_PHASE: "verify-1" } })
 
   let blocked = 0
   for (let index = 0; index < 30; index++) {
@@ -127,7 +128,7 @@ test("the phase variable is not namespaced, and grows no second spelling", async
     if (result.blocked) blocked += 1
   }
 
-  assert.ok(blocked > 0, "a prefixed spelling must not relax the stagnation rule")
+  assert.ok(blocked > 0, "an unprefixed spelling must not relax the stagnation rule")
 })
 
 test("a malformed config file falls back to defaults and says so", async () => {

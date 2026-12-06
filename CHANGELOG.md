@@ -23,7 +23,8 @@ reasoning behind an observable change stays in [docs/design.md](docs/design.md).
   the pre-rename `verify_1` is no longer recognised and resolves to `main`.
 - Configuration files accept comments and trailing commas.
 - JSONC is parsed by `jsonc-parser`; a checkout needs `npm install`.
-- Environment variables are prefixed `AGENT_UNSTUCK_`.
+- Environment variables are prefixed `AGENT_UNSTUCK_`, the phase variable included: `AGENT_PHASE`
+  is no longer read.
 - The report CLI is `agent-unstuck`, not `unstuck`.
 - The trace directory defaults to `opencode-agent-unstuck`.
 - Warnings, advisories and block messages name `agent-unstuck` instead of `unstuck`.

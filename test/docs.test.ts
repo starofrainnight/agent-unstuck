@@ -110,16 +110,29 @@ test("every detector is named in both the usage surface and the design", () => {
 test("the environment variables in the README are the ones the loader reads", () => {
   // A renamed variable that the documentation keeps under its old name is a
   // switch that silently does nothing, which is the failure this guards against.
-  const names = /AGENT_UNSTUCK_[A-Z_]+/g
-  const documented = [...new Set(read("README.md").match(names) ?? [])].sort()
-  const implemented = [...new Set(read("src/config.ts").match(names) ?? [])].sort()
+  //
+  // The names come from the reads (`env.AGENT_UNSTUCK_*`) and from the constants
+  // assigned in `paths.ts`, not from every mention: a comment naming a variable
+  // is not a variable the loader can honour.
+  const documented = [...new Set(read("README.md").match(/AGENT_UNSTUCK_[A-Z_]+/g) ?? [])].sort()
+  const implemented = [...new Set(envNames(read("src/config.ts"), read("src/paths.ts")))].sort()
 
   assert.deepEqual(
     documented,
     implemented,
-    "the variable table and `src/config.ts` must list the same names",
+    "the variable table and the loader must list the same names",
   )
 })
+
+/** Every `AGENT_UNSTUCK_*` name the code can read, in either form it is written. */
+function envNames(...sources: string[]): string[] {
+  const reads = /\benv\.(AGENT_UNSTUCK_[A-Z_]+)/g
+  const declarations = /const [A-Z_]+ = "(AGENT_UNSTUCK_[A-Z_]+)"/g
+  return sources.flatMap((source) => [
+    ...[...source.matchAll(reads)].map((match) => match[1]),
+    ...[...source.matchAll(declarations)].map((match) => match[1]),
+  ])
+}
 
 test("the highest released version in the changelog is the version in package.json", () => {
   const changelog = read("CHANGELOG.md")
