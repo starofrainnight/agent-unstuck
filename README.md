@@ -202,7 +202,7 @@ The full default in one file, comments and all, is
 
 | Variable | Effect |
 |---|---|
-| `AGENT_UNSTUCK_PHASE` | `main`, `verify-1`, `fix-2` — `verify` relaxes stagnation detectors |
+| `AGENT_UNSTUCK_PHASE` | `main`, `verify-1` — `verify` relaxes stagnation detectors |
 | `AGENT_UNSTUCK_DISABLE` | `1` turns the guard off for this process |
 | `AGENT_UNSTUCK_ALLOW` | comma-separated `tool:glob` entries, appended to `allow` |
 | `AGENT_UNSTUCK_SESSION_PASSES` | free passes per session, each downgrading one block to a warning |
@@ -210,10 +210,11 @@ The full default in one file, comments and all, is
 | `AGENT_UNSTUCK_TRACE` / `AGENT_UNSTUCK_TRACE_DIR` | enable/disable the trigger log, or move it |
 
 Every variable carries `AGENT_UNSTUCK_`. `AGENT_UNSTUCK_PHASE` describes the task the agent is in
-rather than a setting, and its value is one of a closed vocabulary — `main`, `verify`, `fix`, the
-last two with an optional kebab suffix (`verify-1`) — matched exactly. A value the guard does not
-know, including another harness's `mutate`, `autorepair` or `phase2`, resolves to `main`: an
-environment variable can make the guard as strict as its defaults, never laxer.
+rather than a setting, and its value is one of a closed vocabulary — `main`, or `verify` with an
+optional kebab suffix (`verify-1`) — matched exactly. A value the guard does not know, including
+another harness's `mutate`, `autorepair` or `phase2`, resolves to `main`: an environment variable can
+make the guard as strict as its defaults, never laxer. `fix` is not in the vocabulary: nothing ever
+read it, so `fix` and `fix-2` resolve to `main` like any other unknown name.
 
 `allow` patterns are anchored globs over the command for shell tools and over the path for file
 tools. Start a pattern with `*` to match anywhere in the subject:

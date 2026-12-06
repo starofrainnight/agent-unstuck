@@ -35,7 +35,7 @@ export type Intent =
  * Task phase. Verification work is read-heavy by nature, so the same
  * thresholds that are correct during implementation would misfire there.
  */
-export type Phase = "main" | "verify" | "fix"
+export type Phase = "main" | "verify"
 
 export type DetectorId =
   | "identical-call"

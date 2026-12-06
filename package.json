@@ -1,6 +1,6 @@
 {
   "name": "agent-unstuck",
-  "version": "0.3.2",
+  "version": "0.4.0",
   "description": "Stops agents that are busy going nowhere. A loop guard for OpenCode.",
   "type": "module",
   "main": "./src/index.ts",

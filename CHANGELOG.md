@@ -12,6 +12,14 @@ operator reads, or the severity a repeat now produces. One line each. Refactors,
 documentation edits are not entries — they are commits, and `git log` is where they belong. The
 reasoning behind an observable change stays in [docs/design.md](docs/design.md).
 
+## [0.4.0] - 2026-12-06
+
+### Removed
+
+- `fix` is no longer a phase: `AGENT_UNSTUCK_PHASE` accepts `main` and `verify`, and `fix` / `fix-2`
+  resolve to `main` like any other name the guard does not know. No exemption ever tested for it, so
+  a session that set it behaves exactly as before.
+
 ## [0.3.2] - 2026-12-06
 
 ### Fixed

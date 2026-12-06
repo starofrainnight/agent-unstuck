@@ -26,9 +26,10 @@ export const ENV_PREFIX = "AGENT_UNSTUCK_"
  * because a name a shell exports is a name this plugin owns; the task vocabulary
  * is passed in through it, not the other way round.
  *
- * The value is a name from a closed vocabulary, matched exactly: `main`,
- * `verify`, `fix`, each of the last two optionally followed by a kebab suffix
- * (`verify-1`). The suffix is the harness's; the spelling is the file's.
+ * The value is a name from a closed vocabulary, matched exactly: `main`, and
+ * `verify` optionally followed by a kebab suffix (`verify-1`). The suffix is the
+ * harness's; the spelling is the file's. `fix` is not one of the names: nothing
+ * read it, so accepting it only promised an effect that did not exist.
  *
  * Other harnesses describe a task under their own names (`dev_harness`:
  * `mutate` / `autorepair`; LLM-Forge: `phase2`) with vocabularies that have

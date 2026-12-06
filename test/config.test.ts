@@ -91,8 +91,12 @@ test("the phase is a closed vocabulary, matched exactly", () => {
   assert.equal(parsePhase("verify"), "verify")
   assert.equal(parsePhase("verify-1"), "verify")
   assert.equal(parsePhase("verify-round-2"), "verify")
-  assert.equal(parsePhase("fix"), "fix")
-  assert.equal(parsePhase("fix-2"), "fix")
+
+  // `fix` was in the vocabulary and nothing read it: the exemptions ask for
+  // `verify` and nothing else. Accepting it promised an effect that did not
+  // exist, so it now falls through like any other name the guard does not know.
+  assert.equal(parsePhase("fix"), "main")
+  assert.equal(parsePhase("fix-2"), "main")
 
   // One name, one spelling. The pre-rename `verify_1` and an upper-case
   // `VERIFY` are not the vocabulary, so they fall back like any other value
