@@ -356,7 +356,11 @@ export function resolveConfig(input: {
  * Translate a `tool:glob` allowlist entry into a matcher.
  *
  * Wildcards count characters, not path segments: this matches commands, not
- * file trees, so `*` spanning `/` is the useful behavior.
+ * file trees, so `*` spanning `/` is the useful behavior. That is also why this
+ * is twenty lines rather than `picomatch`: every glob library stops `*` at `/`,
+ * and `read:*docs/*` is meant to match `docs/a/b`. Swapping one in would change
+ * what an operator's existing `allow` entries match — a break dressed as a
+ * refactor (`AGENTS.md` asks for this note).
  */
 function globToRegExp(pattern: string): RegExp {
   let source = ""
