@@ -29,8 +29,9 @@ export const ENV_PREFIX = "AGENT_UNSTUCK_"
  * each guard's prefix. It is an input contract, not a plugin setting, so it must
  * not be renamed along with the `AGENT_UNSTUCK_*` family.
  *
- * The value is read by prefix (`verify*`, `fix*`): `verify`, `verify-1` and the
- * earlier `verify_1` all mean acceptance work, and the suffix is the harness's.
+ * The value is a name from a closed vocabulary, matched exactly: `main`,
+ * `verify`, `fix`, each of the last two optionally followed by a kebab suffix
+ * (`verify-1`). The suffix is the harness's; the spelling is the file's.
  *
  * The name is not ours alone. Other harnesses export a task context under the
  * same `AGENT_*` family — `dev_harness` sets `AGENT_PHASE` to `mutate` or

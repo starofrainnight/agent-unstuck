@@ -219,7 +219,8 @@ Two implementation details are load-bearing and easy to "simplify" away:
    list of alternatives, and names the allowlist entry that would unblock the action.
 8. **Three levels, all configurable.** `verdict()` in `src/detect.ts`; `abort` is reserved for the
    failures a refusal cannot reach, and is recorded like any other verdict (`state.noteAbort`).
-9. **Phase awareness.** `exemptInVerify` on `read-stagnation`; `AGENT_PHASE` parsed in `config.ts`.
+9. **Phase awareness.** `exemptInVerify` on `read-stagnation`; `AGENT_PHASE` parsed in `config.ts`
+   against a closed vocabulary — `main`, `verify`, `fix`, kebab suffix optional (`verify-1`).
    That variable is the one name without the plugin prefix: the phase belongs to the task, not to
    the guard, so a harness driving several guards sets it once (`src/paths.ts`).
 10. **Intent before counting.** `src/intent.ts`. `setup` is exempt from repetition counting;

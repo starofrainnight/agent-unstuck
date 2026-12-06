@@ -25,8 +25,9 @@
   // `0` disables the fuse.
   "abort-after-blocks": 6,
 
-  // `main`, `verify-1`, `fix-2` — anything starting with `verify` relaxes the
-  // stagnation rules, because acceptance work re-reads the same deliverable.
+  // `main`, `verify-1`, `fix-2` — `verify` relaxes the stagnation rules,
+  // because acceptance work re-reads the same deliverable. The value is matched
+  // exactly; a kebab suffix (`verify-2`) is the caller's, not a variant name.
   "phase": "main",
 
   "detectors": {

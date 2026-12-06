@@ -19,8 +19,8 @@ reasoning behind an observable change stays in [docs/design.md](docs/design.md).
 - The configuration file is `agent-unstuck.jsonc`; `unstuck.json` is no longer read.
 - Every name in the configuration file is kebab-case — keys (`trace-dir`), detector ids
   (`read-stagnation`) and phase values (`verify-1`) — instead of camelCase.
-- The phase value is written `verify-1` / `fix-2`; the parser matches by prefix, so the old
-  underscore spelling still works.
+- The phase value is written `verify-1` / `fix-2`, and is matched exactly against that vocabulary;
+  the pre-rename `verify_1` is no longer recognised and resolves to `main`.
 - Configuration files accept comments and trailing commas.
 - JSONC is parsed by `jsonc-parser`; a checkout needs `npm install`.
 - Environment variables are prefixed `AGENT_UNSTUCK_`.

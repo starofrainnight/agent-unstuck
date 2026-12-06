@@ -176,20 +176,23 @@ export function defaultTraceDir(env: Env): string {
 }
 
 /**
- * The phase is matched by prefix and case-insensitively, because the suffix
- * belongs to whoever launches the agent: `verify-1`, `verify_1`, `VERIFY` and a
- * bare `verify` are one thing.
+ * The phase is a name from a closed vocabulary, matched exactly: `main`,
+ * `verify`, `fix`, and `verify`/`fix` followed by a kebab suffix
+ * (`verify-1`, `verify-round-2`). The suffix belongs to whoever launches the
+ * agent; the spelling does not — it is the file's, lowercase and
+ * hyphen-separated.
  *
  * Anything else is `main`, including the vocabularies of other harnesses that
- * use the same variable name (`paths.ts` names them). The fallback direction is
- * deliberate: an unrecognised phase can only leave the guard as strict as its
- * defaults.
+ * use the same variable name (`paths.ts` names them) and the pre-rename
+ * `verify_1`. The fallback direction is deliberate and tested: an unrecognised
+ * phase can only leave the guard as strict as its defaults, never laxer.
  */
+const PHASE_NAME = /^(verify|fix)(?:-[a-z0-9]+)*$/
+
 export function parsePhase(value: unknown): Phase {
   if (typeof value !== "string") return "main"
-  if (/^verify/i.test(value)) return "verify"
-  if (/^fix/i.test(value)) return "fix"
-  return "main"
+  const match = PHASE_NAME.exec(value)
+  return match ? (match[1] as Phase) : "main"
 }
 
 function toNumber(value: unknown, fallback: number): number {

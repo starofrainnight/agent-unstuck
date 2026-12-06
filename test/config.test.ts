@@ -84,14 +84,22 @@ test("AGENT_PHASE is honored without any config file", async () => {
   }
 })
 
-test("the phase is matched by prefix, so the old spelling still parses", () => {
-  // The file and the docs write `verify-1`; an orchestrator that was written
-  // against the earlier `verify_1` keeps working, because nothing downstream
-  // reads the suffix.
-  assert.equal(parsePhase("verify-1"), "verify")
-  assert.equal(parsePhase("verify_1"), "verify")
-  assert.equal(parsePhase("fix-2"), "fix")
+test("the phase is a closed vocabulary, matched exactly", () => {
+  // The suffix belongs to whoever launches the agent (`verify-1`, `verify-2`
+  // for rounds); the spelling belongs to the file, which is kebab-case.
   assert.equal(parsePhase("main"), "main")
+  assert.equal(parsePhase("verify"), "verify")
+  assert.equal(parsePhase("verify-1"), "verify")
+  assert.equal(parsePhase("verify-round-2"), "verify")
+  assert.equal(parsePhase("fix"), "fix")
+  assert.equal(parsePhase("fix-2"), "fix")
+
+  // One name, one spelling. The pre-rename `verify_1` and an upper-case
+  // `VERIFY` are not the vocabulary, so they fall back like any other value
+  // the guard does not recognise — never into a relaxed phase.
+  assert.equal(parsePhase("verify_1"), "main")
+  assert.equal(parsePhase("fix_2"), "main")
+  assert.equal(parsePhase("VERIFY"), "main")
 })
 
 test("a phase the guard does not know falls back to the strictest one", () => {
@@ -105,10 +113,6 @@ test("a phase the guard does not know falls back to the strictest one", () => {
   assert.equal(parsePhase(""), "main")
   assert.equal(parsePhase(undefined), "main")
   assert.equal(parsePhase(42), "main")
-
-  // Case and the suffix are not signals either: the harness owns both.
-  assert.equal(parsePhase("VERIFY"), "verify")
-  assert.equal(parsePhase("FIX-2"), "fix")
 })
 
 test("the phase variable is not namespaced, and grows no second spelling", async () => {
