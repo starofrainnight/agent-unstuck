@@ -290,7 +290,7 @@ Decisions worth flagging, with the reason:
 | repeated-block fuse | — (no equivalent) | `abort-after-blocks: 6` | a block is a tool error, and a blocked agent answers it by calling again; without a fuse the guard pays one model turn per refusal |
 | restated reasoning | `maxThinkingSteps: 3`, any call | 3 steps, `verify*` exempt | acceptance work legitimately reasons about the same deliverable repeatedly |
 | repeated answers | — (no equivalent) | warn at 2 identical answers, abort at 5, gated on "no action" and an unchanged epoch | this failure has no call to refuse and no bleed inside a part, so a threshold is the only thing that can end it; the two gates are what keep it off ordinary conversation |
-| phrase-pool thresholds | 2048 / 0.6 / 4 | same numbers, exposed as `tuning` | the calibration was done on real bleeds; guessing different numbers here would be worse than reusing theirs |
+| phrase-pool thresholds | 2048 / 0.6 / 4 | same numbers, internal constants in `content.ts` | the calibration was done on real bleeds; a guess here could only silence the rule or make it fire on ordinary prose |
 
 ## Limits
 

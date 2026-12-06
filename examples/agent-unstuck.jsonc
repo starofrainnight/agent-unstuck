@@ -54,8 +54,8 @@
     "repetition": {
       "advise-at": 2048,
       "block-at": 0,
-      "abort-at": 4096,
-      "tuning": { "max-period": 512, "min-span-text": 256, "min-span-reasoning": 512 }
+      "abort-at": 4096
+      // The cycle and phrase-pool shape limits are internal constants, not keys.
     },
 
     "restated": { "advise-at": 3, "block-at": 0, "abort-at": 0 },

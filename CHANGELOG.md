@@ -12,7 +12,7 @@ operator reads, or the severity a repeat now produces. One line each. Refactors,
 documentation edits are not entries — they are commits, and `git log` is where they belong. The
 reasoning behind an observable change stays in [docs/design.md](docs/design.md).
 
-## [Unreleased]
+## [0.3.0] - 2026-12-06
 
 ### Changed
 
@@ -28,6 +28,12 @@ reasoning behind an observable change stays in [docs/design.md](docs/design.md).
 - The report CLI is `agent-unstuck`, not `unstuck`.
 - The trace directory defaults to `opencode-agent-unstuck`.
 - Warnings, advisories and block messages name `agent-unstuck` instead of `unstuck`.
+
+### Removed
+
+- The `repetition` detector's `tuning` keys (`max-period`, `min-span-text`, `min-span-reasoning`,
+  `min-repeat`, `min-coverage`, `min-concentration`) are gone: they were documented but never read.
+  Its shape limits are internal constants; `advise-at` / `abort-at` are the dial, in characters.
 
 ### Fixed
 

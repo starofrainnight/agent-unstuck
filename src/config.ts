@@ -93,14 +93,15 @@ export const DEFAULT_DETECTORS: Record<DetectorId, DetectorConfig> = {
     adviseAt: 2048,
     blockAt: 0,
     abortAt: 4096,
-    tuning: {
-      "max-period": 512,
-      "min-span-text": 256,
-      "min-span-reasoning": 512,
-      "min-repeat": 2048,
-      "min-coverage": 0.6,
-      "min-concentration": 4,
-    },
+    /*
+     * No `tuning`: the shape limits (longest period, shortest qualifying span,
+     * repeated mass, coverage, concentration) are calibration, not policy, and
+     * live in `content.ts` as `TEXT_LIMITS` / `REASONING_LIMITS`. The dial an
+     * operator actually wants is above — how many characters of repetition to
+     * tolerate — and it is already in characters. A knob on the shape limits
+     * could only silence the rule or, through `max-period`, drive the scan cost
+     * and the retained window up with it.
+     */
   },
   /** Cross-step restatement of reasoning: the same conclusion, reworded. */
   restated: {
