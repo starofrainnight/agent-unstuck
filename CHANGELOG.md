@@ -12,6 +12,14 @@ operator reads, or the severity a repeat now produces. One line each. Refactors,
 documentation edits are not entries — they are commits, and `git log` is where they belong. The
 reasoning behind an observable change stays in [docs/design.md](docs/design.md).
 
+## [0.3.1] - 2026-12-06
+
+### Changed
+
+- The published package carries `THIRD-PARTY-NOTICES.md`, which reproduces the MIT notice of
+  `dsh-loop-guard` for the content primitives ported into `src/content.ts`, and `LICENSE` names its
+  copyright holder.
+
 ## [0.3.0] - 2026-12-06
 
 ### Changed
