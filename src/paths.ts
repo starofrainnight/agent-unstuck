@@ -20,6 +20,21 @@ export const CONFIG_FILE = "agent-unstuck.jsonc"
 export const ENV_PREFIX = "AGENT_UNSTUCK_"
 
 /**
+ * The phase variable is the exception: no prefix, on purpose.
+ *
+ * Every other variable *configures this guard*; this one *describes the task*
+ * the agent is in — a fact whoever launched it knows, and the guard only
+ * consumes. A harness that drives several guards, or restarts one mid-run, sets
+ * `AGENT_PHASE` once and every consumer reads the same value instead of learning
+ * each guard's prefix. It is an input contract, not a plugin setting, so it must
+ * not be renamed along with the `AGENT_UNSTUCK_*` family.
+ *
+ * The value is read by prefix (`verify*`, `fix*`): `verify`, `verify-1` and the
+ * earlier `verify_1` all mean acceptance work, and the suffix is the harness's.
+ */
+export const PHASE_ENV = "AGENT_PHASE"
+
+/**
  * The first line of every block. `src/index.ts` reads it back to tell its own
  * refusal from an internal bug, so it is a constant and not a literal twice.
  */

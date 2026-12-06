@@ -111,6 +111,8 @@ tests, then pin what you learned there.
 ## Style
 
 - Config names are kebab-case — keys, detector ids, phase values; TypeScript fields stay camelCase.
+- Environment variables carry `AGENT_UNSTUCK_`, except `AGENT_PHASE`: that one describes the task
+  rather than the plugin, and is shared with whatever launches the agent (`src/paths.ts`).
 - TypeScript, ES modules. Runtime dependencies are ordinary npm dependencies: add one whenever a
   maintained, widely used library does the job better than the code we would own. The feature is
   the work, not the parser, the glob matcher or the diff.

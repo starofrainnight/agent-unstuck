@@ -208,6 +208,10 @@ The full default in one file, comments and all, is
 | `AGENT_UNSTUCK_ABORT_AFTER_BLOCKS` | consecutive blocks before the session is aborted (`0` disables) |
 | `AGENT_UNSTUCK_TRACE` / `AGENT_UNSTUCK_TRACE_DIR` | enable/disable the trigger log, or move it |
 
+`AGENT_PHASE` is the one variable without the plugin prefix, on purpose: it describes the task the
+agent is in, not this guard, so a harness driving several guards sets it once. It is read by prefix,
+which is why `verify`, `verify-1` and `verify_1` all mean acceptance work.
+
 `allow` patterns are anchored globs over the command for shell tools and over the path for file
 tools. Start a pattern with `*` to match anywhere in the subject:
 
@@ -327,7 +331,7 @@ Decisions worth flagging, with the reason:
 
 ```bash
 npm install
-npm run check      # typecheck + 129 tests
+npm run check      # typecheck + 130 tests
 npm test
 ```
 

@@ -94,6 +94,21 @@ test("the phase is matched by prefix, so the old spelling still parses", () => {
   assert.equal(parsePhase("main"), "main")
 })
 
+test("the phase variable is not namespaced, and grows no second spelling", async () => {
+  // `AGENT_PHASE` describes the task, not this plugin (`src/paths.ts`), so the
+  // guard must not quietly accept a prefixed variant that nothing documents.
+  const h = await createHarness({ env: { AGENT_UNSTUCK_PHASE: "verify-1" } })
+
+  let blocked = 0
+  for (let index = 0; index < 30; index++) {
+    const path = `/repo/z_${index}.ts`
+    const result = await h.call("read", { filePath: path }, { output: `c${index}` })
+    if (result.blocked) blocked += 1
+  }
+
+  assert.ok(blocked > 0, "a prefixed spelling must not relax the stagnation rule")
+})
+
 test("a malformed config file falls back to defaults and says so", async () => {
   const warnings: string[] = []
   const original = console.warn

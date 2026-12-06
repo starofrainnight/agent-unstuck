@@ -2,7 +2,7 @@ import { existsSync, readFileSync } from "node:fs"
 import { homedir } from "node:os"
 import { join } from "node:path"
 import { parseJsonc } from "./jsonc"
-import { CONFIG_FILE } from "./paths"
+import { CONFIG_FILE, PHASE_ENV } from "./paths"
 import type { DetectorId, Phase } from "./types"
 
 /**
@@ -314,7 +314,7 @@ export function resolveConfig(input: {
     allow: [],
     trace: true,
     traceDir: defaultTraceDir(env),
-    phase: parsePhase(env.AGENT_PHASE),
+    phase: parsePhase(env[PHASE_ENV]),
     sessionPasses: 0,
     abortAfterBlocks: 6,
     detectors: JSON.parse(JSON.stringify(DEFAULT_DETECTORS)) as Record<DetectorId, DetectorConfig>,
@@ -347,7 +347,7 @@ export function resolveConfig(input: {
       config.abortAfterBlocks,
     )
   }
-  if (env.AGENT_PHASE) config.phase = parsePhase(env.AGENT_PHASE)
+  if (env[PHASE_ENV]) config.phase = parsePhase(env[PHASE_ENV])
 
   return config
 }
