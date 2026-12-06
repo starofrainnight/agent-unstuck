@@ -6,28 +6,21 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Which kind of change earns
 which version part is defined in [Versioning](README.md#versioning).
 
-Each entry states what changed, in one line. The condition that changed earns a clause; the
-mechanism, the measurement and the reasoning behind it do not — those belong to `docs/design.md` and
-to the commit message that made the change. A changelog is scanned, not read.
+An entry records a change someone outside the code can observe: a configuration key, a default, a
+detector id, an environment variable, a CLI command, a trace field, a message the model or the
+operator reads, or the severity a repeat now produces. One line each. Refactors, tests and
+documentation edits are not entries — they are commits, and `git log` is where they belong. The
+reasoning behind an observable change stays in [docs/design.md](docs/design.md).
 
 ## [Unreleased]
 
-### Added
-
-- [docs/index.md](docs/index.md): an index of the documentation directory.
-- `test/docs.test.ts`: documentation checked as a build artefact (links, anchors, index coverage,
-  detector coverage, release version).
-
 ### Fixed
 
-- Content rules read the streaming event (`message.part.delta`), not only the snapshots at a part's
-  start and end, so `repetition` fires during a step instead of after it.
-- A user prompt is no longer counted in the answer channel, where it read as the model repeating.
-- Step-level notes reach the agent's request instead of the title generator's.
-
-### Changed
-
-- Documentation split by purpose: `README.md` for usage, `docs/design.md` for reasoning.
+- Content rules judge a step while it streams rather than only after it settles, so `repetition` can
+  interrupt a bleed that never ends.
+- A user's own prompt is no longer counted as an answer, where two identical requests read as the
+  model repeating itself.
+- Step-level notes now reach the agent; before, another request consumed them first.
 
 ## [0.2.0] - 2026-12-06
 
@@ -41,14 +34,13 @@ to the commit message that made the change. A changelog is scanned, not read.
 
 ### Changed
 
-- `StepAccumulator` measures reasoning and the visible answer the same way.
 - Step-level notes carry the measurement and the limit.
 
 ## [0.1.0] - 2026-12-06
 
 ### Added
 
-- Loop guard for OpenCode V1 plugins, fail-open, with one place that decides all three severities.
+- Loop guard for OpenCode V1 plugins: advisory, block and abort severities, fail-open.
 - Action detectors: `identical-call`, `action-cycle`, `same-output`, `repeat-test`, `timeout-loop`,
   `failure-streak`, `read-stagnation`.
 - Step rules: `zero-reasoning`, `truncation`.
