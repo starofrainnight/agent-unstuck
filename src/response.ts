@@ -1,4 +1,5 @@
 import type { ResolvedConfig } from "./config"
+import { CONFIG_FILE } from "./paths"
 import type { Detection } from "./types"
 
 /**
@@ -28,7 +29,7 @@ export function renderBlock(detection: Detection, config: ResolvedConfig): strin
       ? `configured: ${config.allow.slice(0, 3).join(", ")}`
       : 'none configured yet, e.g. "bash:*git status*"'
   lines.push(
-    `To allow this action: add a \`tool:glob\` entry to \`allow\` in .opencode/unstuck.json (${configured}). ` +
+    `To allow this action: add a \`tool:glob\` entry to \`allow\` in .opencode/${CONFIG_FILE} (${configured}). ` +
       "One free pass per session: UNSTUCK_SESSION_PASSES=1. Disable the guard: UNSTUCK_DISABLE=1.",
   )
 

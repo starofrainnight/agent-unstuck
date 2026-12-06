@@ -38,7 +38,7 @@ making real progress, and it must never let a repeat through because of a cosmet
    to an abort, what a live host taught the wiring. When a rationale changes, change it there and let
    README link to the section; a second copy in README is a copy that will disagree within a month.
 10. **Documents move together.** A claim lives in more than one place by design — a default threshold
-   is in `README.md`, in `examples/unstuck.json` and in the argument inside `docs/design.md`; a
+   is in `README.md`, in `examples/agent-unstuck.jsonc` and in the argument inside `docs/design.md`; a
    behaviour change belongs in `CHANGELOG.md` too. Changing one and not the others is an incomplete
    change, not a smaller one. The table under [Documentation](#documentation) says which surface each
    kind of change reaches.
@@ -74,9 +74,9 @@ changed and when, and this file says what a change must preserve.
 
 | When you change | Also update |
 |---|---|
-| a default threshold | the detector table in `README.md`, `examples/unstuck.json` if the key appears there, and the argument in `docs/design.md` if the reasoning behind the number moved |
+| a default threshold | the detector table in `README.md`, `examples/agent-unstuck.jsonc` if the key appears there, and the argument in `docs/design.md` if the reasoning behind the number moved |
 | a detector or a step rule | `README.md` table, `docs/design.md` mapping, `CHANGELOG.md`, and the checklist above |
-| a configuration key or an environment variable | `README.md` configuration section and variable table, `examples/unstuck.json`, the doc comment in `src/config.ts` |
+| a configuration key or an environment variable | `README.md` configuration section and variable table, `examples/agent-unstuck.jsonc`, the doc comment in `src/paths.ts` |
 | anything an operator can observe | `CHANGELOG.md` under `[Unreleased]`, plus a version bump per [`README.md#versioning`](README.md#versioning) |
 | a document: add, rename, split, remove | `docs/index.md`, and the `Documentation` table in `README.md` if the document is one of the surfaces listed there |
 | a heading that another document links to | the link, in the same edit — anchors break silently |

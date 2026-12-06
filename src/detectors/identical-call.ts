@@ -1,4 +1,5 @@
 import { keyHint, verdict, type Detector } from "../detect"
+import { CONFIG_FILE } from "../paths"
 
 /**
  * The highest-value detector, and the one the reference incident made necessary.
@@ -67,7 +68,7 @@ export const identicalCall: Detector = {
         "Do not run this again: the result cannot change while the inputs are unchanged.",
         "Read the last error or output and change the code or its inputs, not the command.",
         "If you need different information, change the arguments so the output can actually differ.",
-        'If the repeat is genuinely required (flaky network, timing poll), allowlist it with `allow: ["bash:<prefix>*"]` in `.opencode/unstuck.json`.',
+        `If the repeat is genuinely required (flaky network, timing poll), allowlist it with \`allow: ["bash:<prefix>*"]\` in \`.opencode/${CONFIG_FILE}\`.`,
       ],
     })
   },

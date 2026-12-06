@@ -164,11 +164,17 @@ records the measurements.
 All thresholds are configurable and every detector can be switched off. Files are merged lowest
 to highest precedence:
 
-1. `~/.config/opencode/unstuck.json` (global)
-2. `<project>/.opencode/unstuck.json` (project)
+1. `~/.config/opencode/agent-unstuck.jsonc` (global)
+2. `<project>/.opencode/agent-unstuck.jsonc` (project)
 3. plugin options, as `[["agent-unstuck", { ... }]]`
 4. environment variables
 
+Both files are JSONC: comments and trailing commas are accepted, so a threshold can say why it was
+changed next to the number. A file that holds only comments is an empty configuration, not an error.
+
+The previous name, `unstuck.json`, is still read so an existing install keeps its tuning; it logs a
+warning naming the replacement, and is ignored when the new name is also present. The full default
+in one file, comments and all, is [examples/agent-unstuck.jsonc](examples/agent-unstuck.jsonc).
 ```jsonc
 {
   "enabled": true,
@@ -241,9 +247,9 @@ Do this instead:
   2. Read the last error or output and change the code or its inputs, not the command.
   3. If you need different information, change the arguments so the output can actually differ.
   4. If the repeat is genuinely required (flaky network, timing poll), allowlist it with
-     `allow: ["bash:<prefix>*"]` in `.opencode/unstuck.json`.
+     `allow: ["bash:<prefix>*"]` in `.opencode/agent-unstuck.jsonc`.
 
-To allow this action: add a `tool:glob` entry to `allow` in .opencode/unstuck.json. One free pass
+To allow this action: add a `tool:glob` entry to `allow` in .opencode/agent-unstuck.jsonc. One free pass
 per session: UNSTUCK_SESSION_PASSES=1. Disable the guard: UNSTUCK_DISABLE=1.
 ```
 
@@ -310,14 +316,14 @@ Decisions worth flagging, with the reason:
 | [docs/design.md](docs/design.md) | The reasoning: how repetition is classified, why a decision is made before it is accounted for, the calibration behind the content thresholds, and what is deliberately not implemented. |
 | [CHANGELOG.md](CHANGELOG.md) | Every change an operator can observe, under the version that introduced it. |
 | [AGENTS.md](AGENTS.md) | The invariants a change must keep, and the checklist for adding a detector. |
-| [examples/unstuck.json](examples/unstuck.json) | A complete configuration file. |
+| [examples/agent-unstuck.jsonc](examples/agent-unstuck.jsonc) | The complete default configuration, commented. |
 | [examples/opencode.jsonc](examples/opencode.jsonc) | The three ways to reference the plugin from an OpenCode config. |
 
 ## Development
 
 ```bash
 npm install
-npm run check      # typecheck + 111 tests
+npm run check      # typecheck + 123 tests
 npm test
 ```
 

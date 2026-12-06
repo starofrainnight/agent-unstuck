@@ -1,6 +1,8 @@
 import { existsSync, readFileSync } from "node:fs"
 import { homedir } from "node:os"
 import { join } from "node:path"
+import { parseJsonc } from "./jsonc"
+import { CONFIG_FILE, LEGACY_CONFIG_FILE } from "./paths"
 import type { DetectorId, Phase } from "./types"
 
 /**
@@ -234,10 +236,10 @@ export function tunable(config: ResolvedConfig, id: DetectorId, key: string, fal
   return typeof value === "number" && Number.isFinite(value) ? value : fallback
 }
 
-function readJsonFile(path: string, warn: (message: string) => void): RawConfig {
+function readConfigFile(path: string, warn: (message: string) => void): RawConfig {
   try {
     if (!existsSync(path)) return {}
-    const parsed: unknown = JSON.parse(readFileSync(path, "utf8"))
+    const parsed: unknown = parseJsonc(readFileSync(path, "utf8"))
     if (!parsed || typeof parsed !== "object") {
       warn(`ignoring ${path}: expected a JSON object`)
       return {}
@@ -249,6 +251,26 @@ function readJsonFile(path: string, warn: (message: string) => void): RawConfig 
     warn(`ignoring ${path}: ${(error as Error).message}`)
     return {}
   }
+}
+
+/**
+ * Read one scope's tuning file, preferring the current name.
+ *
+ * The previous name is still read: an operator who installed 0.2 already has
+ * the file on disk, and a guard that quietly stops reading its own config is
+ * worse than one that reads a deprecated path for a release. The warning names
+ * the rename instead of making the file's disappearance a mystery.
+ */
+function readConfigLayer(directory: string, warn: (message: string) => void): RawConfig {
+  const current = join(directory, CONFIG_FILE)
+  if (existsSync(current)) return readConfigFile(current, warn)
+
+  const legacy = join(directory, LEGACY_CONFIG_FILE)
+  if (existsSync(legacy)) {
+    warn(`${legacy} is deprecated: rename it to ${CONFIG_FILE}`)
+    return readConfigFile(legacy, warn)
+  }
+  return {}
 }
 
 function applyLayer(config: ResolvedConfig, raw: RawConfig): void {
@@ -302,8 +324,8 @@ export function resolveConfig(input: {
 
   // Lowest to highest precedence: global file, project file, plugin options,
   // then environment variables which are the operator's last word.
-  applyLayer(config, readJsonFile(join(configHome, "opencode", "unstuck.json"), warn))
-  applyLayer(config, readJsonFile(join(input.directory, ".opencode", "unstuck.json"), warn))
+  applyLayer(config, readConfigLayer(join(configHome, "opencode"), warn))
+  applyLayer(config, readConfigLayer(join(input.directory, ".opencode"), warn))
   if (input.options) applyLayer(config, input.options as RawConfig)
 
   if (env.UNSTUCK_DISABLE && toBoolean(env.UNSTUCK_DISABLE, false)) config.enabled = false

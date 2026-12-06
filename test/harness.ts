@@ -2,6 +2,7 @@ import { mkdtempSync, mkdirSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { UnstuckPlugin } from "../src/index"
+import { CONFIG_FILE } from "../src/paths"
 
 /**
  * Test harness that drives the plugin through the same hook contract OpenCode
@@ -54,6 +55,8 @@ export interface HarnessOptions {
   config?: Record<string, unknown>
   /** Write this verbatim instead of serializing `config`, to test bad input. */
   rawConfig?: string
+  /** File name under `.opencode/`; the default is the current one. */
+  configName?: string
   env?: Record<string, string | undefined>
   sessionID?: string
 }
@@ -64,7 +67,7 @@ export async function createHarness(options: HarnessOptions = {}): Promise<Harne
   const directory = mkdtempSync(join(tmpdir(), "unstuck-test-"))
   mkdirSync(join(directory, ".opencode"), { recursive: true })
   writeFileSync(
-    join(directory, ".opencode", "unstuck.json"),
+    join(directory, ".opencode", options.configName ?? CONFIG_FILE),
     options.rawConfig ?? JSON.stringify({ trace: false, ...options.config }),
   )
 

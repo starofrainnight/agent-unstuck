@@ -14,6 +14,12 @@ reasoning behind an observable change stays in [docs/design.md](docs/design.md).
 
 ## [Unreleased]
 
+### Changed
+
+- The configuration file is `agent-unstuck.jsonc`, named after the plugin; the previous
+  `unstuck.json` is still read and warns until it is renamed.
+- Configuration files accept comments and trailing commas.
+
 ### Fixed
 
 - Content rules judge a step while it streams rather than only after it settles, so `repetition` can

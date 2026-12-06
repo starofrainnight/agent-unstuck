@@ -154,6 +154,24 @@ detectors worked, and every content rule stayed silent:
 `test/host-contract.test.ts` pins all three. The general lesson is in `AGENTS.md`: a hook signature
 is not a contract; a logged session is.
 
+## The config file, and why it is parsed here
+
+The file is `agent-unstuck.jsonc`. Three constraints decide its shape:
+
+1. **An operator edits it by hand**, so it accepts comments and trailing commas, as the rest of the
+   OpenCode configuration does. A threshold that cannot say why it was changed gets changed back.
+2. **The plugin has no runtime dependencies** (`AGENTS.md`), and Node ships no JSONC parser. So
+   `src/jsonc.ts` narrows the format — comments and trailing commas become spaces — and `JSON.parse`
+   still does the parsing. The name lives in `src/paths.ts` because the advice a blocked agent
+   receives quotes it, and the detector layer may not import the loader.
+3. **The narrowing must not move the text.** A stripper that deletes characters makes the position
+   `JSON.parse` reports point at the wrong line, and that position is the only diagnostic a typo
+   gets.
+
+The previous name, `unstuck.json`, is still read and logs a deprecation warning. A guard that
+silently stops reading its own config is worse than one that reads a deprecated path for a release;
+when both names exist the current one wins, and the old file is not even parsed.
+
 ## The content layer, and why its numbers are what they are
 
 `src/content.ts` holds the primitives; `src/step.ts` turns their measurements into verdicts.

@@ -1,0 +1,70 @@
+// agent-unstuck configuration. JSONC: comments and trailing commas are fine.
+//
+// Precedence, lowest to highest:
+//   ~/.config/opencode/agent-unstuck.jsonc   (global)
+//   <project>/.opencode/agent-unstuck.jsonc  (project)
+//   plugin options                          [["agent-unstuck", { ... }]]
+//   environment variables                   (UNSTUCK_*)
+//
+// Everything below is the default, written out so a key can be changed without
+// reading the source. Delete what you do not want to change.
+{
+  "enabled": true,
+
+  // Actions that are never judged. Anchored globs: `bash:*git status*` matches
+  // anywhere in the command, `bash:git status*` only at the start.
+  "allow": ["bash:*git status*", "bash:*git diff*", "bash:npm run build", "read:*docs/*"],
+
+  "trace": true,
+  "traceDir": "~/.local/state/opencode-unstuck",
+
+  // Free passes: each one downgrades a block to a warning, once per session.
+  "sessionPasses": 0,
+
+  // Consecutive blocks of the same action before the session is aborted.
+  // `0` disables the fuse.
+  "abortAfterBlocks": 6,
+
+  // `main`, `verify_1`, `fix_2` — anything starting with `verify` relaxes the
+  // stagnation rules, because acceptance work re-reads the same deliverable.
+  "phase": "main",
+
+  "detectors": {
+    "identical-call": { "adviseAt": 2, "blockAt": 3 },
+    "action-cycle": { "adviseAt": 5, "blockAt": 6 },
+    "same-output": { "adviseAt": 3, "blockAt": 5 },
+    "repeat-test": { "adviseAt": 2, "blockAt": 3 },
+    "timeout-loop": { "adviseAt": 2, "blockAt": 3 },
+    "failure-streak": { "adviseAt": 3, "blockAt": 4 },
+
+    // Reading eight files before the first edit is orientation; reading fifty-six
+    // after it is stagnation.
+    "read-stagnation": {
+      "adviseAt": 8,
+      "blockAt": 24,
+      "afterWrite": { "adviseAt": 20, "blockAt": 56 }
+    },
+
+    "zero-reasoning": { "adviseAt": 3, "blockAt": 0 },
+    "truncation": { "adviseAt": 1, "blockAt": 0 },
+
+    // Counted in characters of repetition, not in actions: advisory at 2048,
+    // abort at 4096, because a step that never ends has no call to refuse.
+    "repetition": {
+      "adviseAt": 2048,
+      "blockAt": 0,
+      "abortAt": 4096,
+      "tuning": { "maxPeriod": 512, "minSpanText": 256, "minSpanReasoning": 512 }
+    },
+
+    "restated": { "adviseAt": 3, "blockAt": 0, "abortAt": 0 },
+
+    // Counted in answers: warn at the second identical one, abort at the fifth.
+    "answer-loop": {
+      "adviseAt": 2,
+      "blockAt": 0,
+      "abortAt": 5,
+      "tuning": { "minChars": 160, "similarity": 0.85 }
+    }
+  }
+}
