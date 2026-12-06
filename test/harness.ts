@@ -1,8 +1,8 @@
-import { mkdtempSync, mkdirSync, writeFileSync } from "node:fs"
-import { tmpdir } from "node:os"
+import { mkdirSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { UnstuckPlugin } from "../src/index"
 import { CONFIG_FILE } from "../src/paths"
+import { tempDir } from "./temp"
 
 /**
  * Test harness that drives the plugin through the same hook contract OpenCode
@@ -64,7 +64,7 @@ export interface HarnessOptions {
 let counter = 0
 
 export async function createHarness(options: HarnessOptions = {}): Promise<Harness> {
-  const directory = mkdtempSync(join(tmpdir(), "agent-unstuck-test-"))
+  const directory = tempDir("agent-unstuck-test-")
   mkdirSync(join(directory, ".opencode"), { recursive: true })
   writeFileSync(
     join(directory, ".opencode", options.configName ?? CONFIG_FILE),

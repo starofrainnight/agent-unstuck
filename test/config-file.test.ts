@@ -1,12 +1,12 @@
 import assert from "node:assert/strict"
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs"
-import { tmpdir } from "node:os"
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs"
 import { dirname, join, resolve as resolvePath } from "node:path"
 import { test } from "node:test"
 import { fileURLToPath } from "node:url"
 
 import { DEFAULT_DETECTORS, DETECTOR_IDS, resolveConfig } from "../src/config"
 import { parseJsonc } from "../src/jsonc"
+import { tempDir } from "./temp"
 
 const ROOT = resolvePath(dirname(fileURLToPath(import.meta.url)), "..")
 
@@ -27,7 +27,7 @@ interface Resolution {
 
 /** Resolve a project with the given files under `.opencode/`. */
 function resolve(files: Record<string, string>): Resolution {
-  const directory = mkdtempSync(join(tmpdir(), "agent-unstuck-config-"))
+  const directory = tempDir("agent-unstuck-config-")
   mkdirSync(join(directory, ".opencode"), { recursive: true })
   for (const [name, body] of Object.entries(files)) {
     writeFileSync(join(directory, ".opencode", name), body)

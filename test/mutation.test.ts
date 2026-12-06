@@ -1,9 +1,9 @@
 import assert from "node:assert/strict"
-import { mkdtempSync, mkdirSync, writeFileSync } from "node:fs"
-import { tmpdir } from "node:os"
+import { mkdirSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { test } from "node:test"
 import { applyMutation, createMutationTracker } from "../src/record"
+import { tempDir } from "./temp"
 
 /**
  * A shell command writes inside itself, so the only way to know whether the
@@ -11,7 +11,7 @@ import { applyMutation, createMutationTracker } from "../src/record"
  * recognises as a target and what it deliberately ignores.
  */
 
-const workspace = (): string => mkdtempSync(join(tmpdir(), "agent-unstuck-mutation-"))
+const workspace = (): string => tempDir("agent-unstuck-mutation-")
 
 test("a redirect is a mutation, and identical bytes are not", () => {
   const dir = workspace()

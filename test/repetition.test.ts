@@ -1,9 +1,9 @@
 import assert from "node:assert/strict"
-import { mkdtempSync, readFileSync } from "node:fs"
-import { tmpdir } from "node:os"
+import { readFileSync } from "node:fs"
 import { join } from "node:path"
 import { test } from "node:test"
 import { createHarness } from "./harness"
+import { tempDir } from "./temp"
 
 /**
  * Content repetition, end to end through the plugin.
@@ -122,7 +122,7 @@ test("repetition can be switched off without switching off the other rules", asy
 })
 
 test("the abort is recorded with its evidence, not just announced", async () => {
-  const traceDir = mkdtempSync(join(tmpdir(), "agent-unstuck-trace-"))
+  const traceDir = tempDir("agent-unstuck-trace-")
   const h = await createHarness({ config: { trace: true, "trace-dir": traceDir } })
 
   await streamText(h, "Go. ", 4000)

@@ -1,10 +1,9 @@
-import { mkdtempSync } from "node:fs"
-import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { resolveConfig, type ResolvedConfig } from "../src/config"
 import type { DetectionContext } from "../src/detect"
 import { SessionState } from "../src/state"
 import type { ActionRecord, Intent } from "../src/types"
+import { tempDir } from "./temp"
 
 /**
  * Detectors are pure functions of the action log, so they can be tested without
@@ -12,7 +11,7 @@ import type { ActionRecord, Intent } from "../src/types"
  * pinned to exact evidence, which the wiring tests cannot do.
  */
 
-const isolatedConfigHome = mkdtempSync(join(tmpdir(), "agent-unstuck-config-"))
+const isolatedConfigHome = tempDir("agent-unstuck-config-")
 
 export function testConfig(overrides?: Record<string, unknown>): ResolvedConfig {
   return resolveConfig({

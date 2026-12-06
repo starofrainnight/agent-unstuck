@@ -1,10 +1,10 @@
 import assert from "node:assert/strict"
 import { execFileSync } from "node:child_process"
-import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs"
-import { tmpdir } from "node:os"
+import { existsSync, readFileSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { test } from "node:test"
 import { createHarness } from "./harness"
+import { tempDir } from "./temp"
 
 /**
  * End-to-end checks that the guard is auditable and honest about what it did.
@@ -12,7 +12,7 @@ import { createHarness } from "./harness"
  */
 
 test("the incident leaves an auditable trace and a readable report", async () => {
-  const traceDir = mkdtempSync(join(tmpdir(), "agent-unstuck-trace-"))
+  const traceDir = tempDir("agent-unstuck-trace-")
   const h = await createHarness({ config: { trace: true, "trace-dir": traceDir } })
 
   for (let attempt = 0; attempt < 12; attempt++) {
