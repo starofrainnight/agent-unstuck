@@ -17,6 +17,9 @@ const ROOT = resolvePath(dirname(fileURLToPath(import.meta.url)), "..")
  * harness.
  */
 
+/** The shape every key in the file must have: `trace-dir`, not `traceDir`. */
+const KEBAB = /^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/
+
 interface Resolution {
   sessionPasses: number
   warnings: string[]
@@ -43,7 +46,7 @@ function resolve(files: Record<string, string>): Resolution {
 
 test("the current file name is read, comments and all", () => {
   const { sessionPasses, warnings } = resolve({
-    "agent-unstuck.jsonc": '{\n  // one free pass while tuning\n  "sessionPasses": 2,\n}\n',
+    "agent-unstuck.jsonc": '{\n  // one free pass while tuning\n  "session-passes": 2,\n}\n',
   })
 
   assert.equal(sessionPasses, 2)
@@ -51,7 +54,7 @@ test("the current file name is read, comments and all", () => {
 })
 
 test("the old name is not read: one file, one name", () => {
-  const { sessionPasses, warnings } = resolve({ "unstuck.json": '{ "sessionPasses": 3 }' })
+  const { sessionPasses, warnings } = resolve({ "unstuck.json": '{ "session-passes": 3 }' })
 
   assert.equal(
     sessionPasses,
@@ -78,7 +81,7 @@ test("the shipped example is the default configuration, with comments", () => {
   // An example that has drifted from the defaults teaches a new user the wrong
   // numbers, and a comment is not enough of a test.
   const parsed = parseJsonc(readFileSync(join(ROOT, "examples", "agent-unstuck.jsonc"), "utf8")) as {
-    detectors: Record<string, { adviseAt: number; blockAt: number; abortAt?: number }>
+    detectors: Record<string, { "advise-at": number; "block-at": number; "abort-at"?: number }>
   }
 
   const drifted = DETECTOR_IDS.filter((id) => {
@@ -86,11 +89,35 @@ test("the shipped example is the default configuration, with comments", () => {
     const actual = DEFAULT_DETECTORS[id]
     return (
       example === undefined ||
-      example.adviseAt !== actual.adviseAt ||
-      example.blockAt !== actual.blockAt ||
-      (example.abortAt ?? 0) !== (actual.abortAt ?? 0)
+      example["advise-at"] !== actual.adviseAt ||
+      example["block-at"] !== actual.blockAt ||
+      (example["abort-at"] ?? 0) !== (actual.abortAt ?? 0)
     )
   })
 
   assert.deepEqual(drifted, [], "the example must ship the numbers the code ships")
 })
+
+test("the example writes its keys the way the file format does", () => {
+  // A camelCase key in the shipped example teaches a key the loader ignores:
+  // `mergeDetector` drops what it does not know, so the mistake is silent.
+  const parsed = parseJsonc(readFileSync(join(ROOT, "examples", "agent-unstuck.jsonc"), "utf8"))
+  const notKebab = [...keysOf(parsed)].filter((key) => !KEBAB.test(key))
+
+  assert.deepEqual(notKebab, [], "the file's convention is kebab-case, like OpenCode's own config")
+})
+
+/** Every object key in a parsed document, at any depth. */
+function keysOf(value: unknown, into = new Set<string>()): Set<string> {
+  if (Array.isArray(value)) {
+    for (const item of value) keysOf(item, into)
+    return into
+  }
+  if (value && typeof value === "object") {
+    for (const [key, entry] of Object.entries(value)) {
+      into.add(key)
+      keysOf(entry, into)
+    }
+  }
+  return into
+}

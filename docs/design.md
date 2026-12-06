@@ -71,8 +71,8 @@ Model prose (`description`) never contributes to identity.
 progress anchor; it advances only on verified content change, so "same epoch" means "same bytes
 under test". Every counter either filters on the epoch or resets with it.
 
-**Threshold** — `src/config.ts`. Three levels per detector: `adviseAt` warns, `blockAt` refuses the
-call, `abortAt` stops the session. `0` at either of the last two means "never". All limits are
+**Threshold** — `src/config.ts`. Three levels per detector: `advise-at` warns, `block-at` refuses the
+call, `abort-at` stops the session. `0` at either of the last two means "never". All limits are
 configurable, and `enabled: false` switches a detector off cleanly rather than faking it with an
 unreachable number.
 
@@ -127,7 +127,7 @@ reaches this failure, so `repetition` escalates to one at 4 096 repeated charact
 at the fifth identical answer.
 
 The same lever covers the case where a refusal makes the loop worse: an agent that answers a block by
-calling again. After `abortAfterBlocks` consecutive blocks of the same action (6 by default) the
+calling again. After `abort-after-blocks` consecutive blocks of the same action (6 by default) the
 session is aborted instead of refused once more — each refusal costs a model turn, and at that point
 the guard is the loop.
 
@@ -160,6 +160,9 @@ The file is `agent-unstuck.jsonc`. Two constraints decide its shape:
 
 1. **An operator edits it by hand**, so it accepts comments and trailing commas, as the rest of the
    OpenCode configuration does. A threshold that cannot say why it was changed gets changed back.
+   For the same reason its keys are kebab-case, not the camelCase of the TypeScript fields that hold
+   them: the file is read next to `opencode.jsonc`, and one convention for both is one thing fewer
+   to remember.
 2. **Node parses no JSONC**, and a configuration format is not worth hand-writing a scanner for.
    `jsonc-parser` does the parsing — the parser VS Code runs on its own settings, MIT, no
    dependencies of its own — and it is the plugin's only runtime dependency (`AGENTS.md`). A
@@ -184,7 +187,7 @@ but a saved `mv` at upgrade time.
 |---|---|---|
 | `trailingCycle` | is the tail a verbatim repetition of one period? | exactness separates a bleed (0.92–0.99 coverage) from a markdown table (0.72) or a JSON dump (0.84) without relying on a 0.06 margin |
 | `periodicTailSpan` | how much actually repeated? | the decision rule stops at `minSpan` and would report 512 for a 20 000-character bleed |
-| `PhrasePool` | is the text recombining a small vocabulary? | a reshuffled pool has no period at any cap; coverage alone cannot tell it from a code block quoted twice, hence `minConcentration` |
+| `PhrasePool` | is the text recombining a small vocabulary? | a reshuffled pool has no period at any cap; coverage alone cannot tell it from a code block quoted twice, hence `min-concentration` |
 | `grams` / `containment` | does this step say anything the last step did not? | containment, not Jaccard: a stuck model appends to the previous material, and a union denominator would read that as progress |
 
 Two implementation details are load-bearing and easy to "simplify" away:
@@ -232,7 +235,7 @@ Two implementation details are load-bearing and easy to "simplify" away:
 | Zero-reasoning detection missing | `src/step.ts`, guarded on "provider has reported reasoning at least once" | `test/step.test.ts` |
 | Fail-open without recovery or record | `fail()` logs, counts, and self-fuses; trace records every internal error | `test/scenario.test.ts` |
 | Read-only exploration uncapped | `read-stagnation` counts `read`/`grep`/`glob` as investigation | `test/detectors.test.ts` |
-| No allowlist / one-shot pass | `allow` globs, `sessionPasses`, `AGENT_UNSTUCK_ALLOW` | `test/config.test.ts` |
+| No allowlist / one-shot pass | `allow` globs, `session-passes`, `AGENT_UNSTUCK_ALLOW` | `test/config.test.ts` |
 | State only in memory, so no audit trail | per-session JSONL verdict log + `agent-unstuck report`; the state itself stays memory-resident on purpose | `test/scenario.test.ts` |
 | Detectors not individually switchable | `detectors.<id>.enabled` | `test/config.test.ts` |
 | No summary of what happened | `session.idle` summary record and CLI listing | `test/scenario.test.ts` |
@@ -263,8 +266,8 @@ Two implementation details are load-bearing and easy to "simplify" away:
 
 `observed` includes the call being decided. So:
 
-- `adviseAt: 2, blockAt: 3` — the second identical call runs with a warning, the third is refused.
-- `blockAt: 4` on `failure-streak` — four failures in a row means the fifth attempt is refused.
+- `advise-at: 2, block-at: 3` — the second identical call runs with a warning, the third is refused.
+- `block-at: 4` on `failure-streak` — four failures in a row means the fifth attempt is refused.
 
 This convention is the reason the numbers look one higher than "the third repeat".
 
@@ -283,7 +286,7 @@ Named so the documentation cannot drift from the code:
   necessary in practice.
 - **Offline replay of a recorded session.** `dsh-loop-guard` ships an analyzer that pushes a session
   file through the same detector, which is how its thresholds were calibrated. Here the trace records
-  verdicts, not the action stream, so replaying "what would the guard have done at `blockAt: 4`?" is
+  verdicts, not the action stream, so replaying "what would the guard have done at `block-at: 4`?" is
   not yet possible. The work is bounded — record each `ActionRecord` under an opt-in trace level, then
   feed the log through `evaluate` — and it is the next thing to build, because every threshold above
   is otherwise tuned by argument rather than by measurement.

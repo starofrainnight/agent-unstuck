@@ -25,7 +25,7 @@ test("a detector can be switched off instead of punished with a huge threshold",
 
 test("thresholds are configurable per detector", async () => {
   const h = await createHarness({
-    config: { detectors: { "identical-call": { adviseAt: 4, blockAt: 5 } } },
+    config: { detectors: { "identical-call": { "advise-at": 4, "block-at": 5 } } },
   })
 
   const results = []
@@ -40,7 +40,7 @@ test("thresholds are configurable per detector", async () => {
 })
 
 test("one session pass downgrades the first block to a warning", async () => {
-  const h = await createHarness({ config: { sessionPasses: 1 } })
+  const h = await createHarness({ config: { "session-passes": 1 } })
 
   const first = await h.call("bash", { command: COMMAND }, { output: "same" })
   const second = await h.call("bash", { command: COMMAND }, { output: "same" })

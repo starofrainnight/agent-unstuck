@@ -6,12 +6,13 @@ import { CONFIG_FILE } from "./paths"
 import type { DetectorId, Phase } from "./types"
 
 /**
- * Every detector is on the same two-threshold model:
+ * Every detector is on the same two-threshold model. Each field here is one key
+ * in the config file, written kebab-case there (`adviseAt` is `advise-at`):
  *
- *   observed >= adviseAt  -> warn, do not stop
- *   observed >= blockAt   -> stop the call and explain what to do instead
+ *   observed >= advise-at  -> warn, do not stop
+ *   observed >= block-at   -> stop the call and explain what to do instead
  *
- * `blockAt: 0` means "advisory only". Thresholds are configurable, and setting
+ * `block-at: 0` means "advisory only". Thresholds are configurable, and setting
  * `enabled: false` switches a detector off cleanly, which is preferable to
  * faking a disable by setting an unreachable threshold.
  */
@@ -20,16 +21,16 @@ export interface DetectorConfig {
   adviseAt: number
   blockAt: number
   /**
-   * Severity `abort` at this observed count; `0` means never.
+   * Severity `abort` at this observed count (`abort-at`); `0` means never.
    *
    * Only meaningful for failures a refusal cannot answer: a looping step has no
    * call to refuse, and an agent that has been blocked repeatedly will retry.
    */
   abortAt?: number
   /**
-   * Some detectors need a second, looser threshold for a different situation.
-   * Only `read-stagnation` uses it today: exploration after the first write is
-   * far more suspicious than exploration before it.
+   * Some detectors need a second, looser threshold for a different situation
+   * (`after-write` in the file). Only `read-stagnation` uses it today:
+   * exploration after the first write is far more suspicious than before it.
    */
   afterWrite?: { adviseAt: number; blockAt: number }
   /**
@@ -81,7 +82,7 @@ export const DEFAULT_DETECTORS: Record<DetectorId, DetectorConfig> = {
    * Content repetition inside one step. `observed` is *characters* of
    * repetition, not a count of actions, so the thresholds are in characters.
    *
-   * `abortAt` is on by default because the threshold only becomes reachable
+   * `abort-at` is on by default because the threshold only becomes reachable
    * after a verbatim run of 4096 characters, and because the advisory has no
    * delivery path for the failure this exists to catch: a step that bleeds
    * never reaches the next request, where a steering note would be read. Set it
@@ -93,12 +94,12 @@ export const DEFAULT_DETECTORS: Record<DetectorId, DetectorConfig> = {
     blockAt: 0,
     abortAt: 4096,
     tuning: {
-      maxPeriod: 512,
-      minSpanText: 256,
-      minSpanReasoning: 512,
-      minRepeat: 2048,
-      minCoverage: 0.6,
-      minConcentration: 4,
+      "max-period": 512,
+      "min-span-text": 256,
+      "min-span-reasoning": 512,
+      "min-repeat": 2048,
+      "min-coverage": 0.6,
+      "min-concentration": 4,
     },
   },
   /** Cross-step restatement of reasoning: the same conclusion, reworded. */
@@ -107,7 +108,7 @@ export const DEFAULT_DETECTORS: Record<DetectorId, DetectorConfig> = {
     adviseAt: 3,
     blockAt: 0,
     abortAt: 0,
-    tuning: { minChars: 2048, similarity: 0.8 },
+    tuning: { "min-chars": 2048, similarity: 0.8 },
   },
   /**
    * Cross-step repetition of the visible answer: the model says the same thing
@@ -116,7 +117,7 @@ export const DEFAULT_DETECTORS: Record<DetectorId, DetectorConfig> = {
    * and the fifth stops the session.
    *
    * Four repeats is deliberately late: nothing has been refused at that point,
-   * so an abort is the only lever and it costs the turn. `minChars` keeps
+   * so an abort is the only lever and it costs the turn. `min-chars` keeps
    * "Done." and "OK" out of the count; a short answer carries too little
    * material for containment to mean anything.
    */
@@ -125,7 +126,7 @@ export const DEFAULT_DETECTORS: Record<DetectorId, DetectorConfig> = {
     adviseAt: 2,
     blockAt: 0,
     abortAt: 5,
-    tuning: { minChars: 160, similarity: 0.85 },
+    tuning: { "min-chars": 160, similarity: 0.85 },
   },
 }
 
@@ -152,14 +153,20 @@ export interface ResolvedConfig {
 
 export type Env = Record<string, string | undefined>
 
+/**
+ * The keys an operator writes, quoted because the file's convention is
+ * kebab-case — the convention OpenCode uses for its own config — and a
+ * TypeScript identifier is not. `ResolvedConfig` stays camelCase: the file
+ * format is the public contract, the in-memory shape is not.
+ */
 interface RawConfig {
   enabled?: unknown
   allow?: unknown
   trace?: unknown
-  traceDir?: unknown
+  "trace-dir"?: unknown
   phase?: unknown
-  sessionPasses?: unknown
-  abortAfterBlocks?: unknown
+  "session-passes"?: unknown
+  "abort-after-blocks"?: unknown
   detectors?: unknown
 }
 
@@ -195,18 +202,18 @@ function mergeDetector(raw: unknown, base: DetectorConfig): DetectorConfig {
   if (typeof raw !== "object") return base
 
   const value = raw as Record<string, unknown>
-  const afterWriteRaw = value.afterWrite as Record<string, unknown> | undefined
+  const afterWriteRaw = value["after-write"] as Record<string, unknown> | undefined
   const merged: DetectorConfig = {
     enabled: toBoolean(value.enabled, base.enabled),
-    adviseAt: toNumber(value.adviseAt, base.adviseAt),
-    blockAt: toNumber(value.blockAt, base.blockAt),
-    abortAt: toNumber(value.abortAt, base.abortAt ?? 0),
+    adviseAt: toNumber(value["advise-at"], base.adviseAt),
+    blockAt: toNumber(value["block-at"], base.blockAt),
+    abortAt: toNumber(value["abort-at"], base.abortAt ?? 0),
   }
   const afterWriteBase = base.afterWrite
   if (afterWriteRaw && afterWriteBase) {
     merged.afterWrite = {
-      adviseAt: toNumber(afterWriteRaw.adviseAt, afterWriteBase.adviseAt),
-      blockAt: toNumber(afterWriteRaw.blockAt, afterWriteBase.blockAt),
+      adviseAt: toNumber(afterWriteRaw["advise-at"], afterWriteBase.adviseAt),
+      blockAt: toNumber(afterWriteRaw["block-at"], afterWriteBase.blockAt),
     }
   } else if (afterWriteBase) {
     merged.afterWrite = { ...afterWriteBase }
@@ -266,16 +273,17 @@ function readConfigLayer(directory: string, warn: (message: string) => void): Ra
 function applyLayer(config: ResolvedConfig, raw: RawConfig): void {
   if (raw.enabled !== undefined) config.enabled = toBoolean(raw.enabled, config.enabled)
   if (raw.trace !== undefined) config.trace = toBoolean(raw.trace, config.trace)
-  if (typeof raw.traceDir === "string" && raw.traceDir) {
+  const traceDir = raw["trace-dir"]
+  if (typeof traceDir === "string" && traceDir) {
     // A config file may say `~/.local/state/...`; nothing else will expand it.
-    config.traceDir = raw.traceDir.replace(/^~(?=\/|$)/, homedir())
+    config.traceDir = traceDir.replace(/^~(?=\/|$)/, homedir())
   }
   if (raw.phase !== undefined) config.phase = parsePhase(raw.phase)
-  if (raw.sessionPasses !== undefined) {
-    config.sessionPasses = toNumber(raw.sessionPasses, config.sessionPasses)
+  if (raw["session-passes"] !== undefined) {
+    config.sessionPasses = toNumber(raw["session-passes"], config.sessionPasses)
   }
-  if (raw.abortAfterBlocks !== undefined) {
-    config.abortAfterBlocks = toNumber(raw.abortAfterBlocks, config.abortAfterBlocks)
+  if (raw["abort-after-blocks"] !== undefined) {
+    config.abortAfterBlocks = toNumber(raw["abort-after-blocks"], config.abortAfterBlocks)
   }
   if (Array.isArray(raw.allow)) {
     for (const entry of raw.allow) {

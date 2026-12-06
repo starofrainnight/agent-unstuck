@@ -157,7 +157,7 @@ const restated: StepRule = {
  * The visible-text channel carries this, not the reasoning channel: reasoning
  * is private and restating it is normal, while a repeated *answer* is the loop.
  *
- * There is no call to refuse here, so the escalation is an abort: `abortAt: 5`
+ * There is no call to refuse here, so the escalation is an abort: `abort-at: 5`
  * means the fifth identical answer stops the session. A sixth would be the
  * fifth one again, at the cost of another model turn.
  */
@@ -221,11 +221,11 @@ export function evaluateStep(
 
   state.content.finishStep({
     reasoning: {
-      minChars: tunable(config, "restated", "minChars", 2048),
+      minChars: tunable(config, "restated", "min-chars", 2048),
       similarity: tunable(config, "restated", "similarity", 0.8),
     },
     text: {
-      minChars: tunable(config, "answer-loop", "minChars", 160),
+      minChars: tunable(config, "answer-loop", "min-chars", 160),
       similarity: tunable(config, "answer-loop", "similarity", 0.85),
     },
   })
@@ -261,7 +261,7 @@ export function evaluateStep(
  * Judge a part's content as it streams.
  *
  * `observed` is a character count, so the configured thresholds are characters
- * too — `adviseAt: 2048, abortAt: 4096` reads as "two kilobytes of repetition is
+ * too — `advise-at: 2048, abort-at: 4096` reads as "two kilobytes of repetition is
  * a warning, four is a stop". The two rules behind it (an exact trailing cycle
  * and a reshuffled phrase pool) both report the quantity they measured, so the
  * threshold means the same thing whichever one fired.

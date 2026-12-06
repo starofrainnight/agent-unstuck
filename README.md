@@ -173,7 +173,9 @@ to highest precedence:
 4. environment variables
 
 Both files are JSONC: comments and trailing commas are accepted, so a threshold can say why it was
-changed next to the number. A file that holds only comments is an empty configuration, not an error.
+changed next to the number. Keys are kebab-case (`trace-dir`, `session-passes`, `advise-at`), the
+convention OpenCode's own config uses. A file that holds only comments is an empty configuration,
+not an error.
 
 The full default in one file, comments and all, is
 [examples/agent-unstuck.jsonc](examples/agent-unstuck.jsonc).
@@ -182,16 +184,16 @@ The full default in one file, comments and all, is
   "enabled": true,
   "allow": ["bash:*git status*", "bash:npm run build", "read:*docs/*"],
   "trace": true,
-  "traceDir": "~/.local/state/opencode-agent-unstuck",
-  "sessionPasses": 1,
-  "abortAfterBlocks": 6,
+  "trace-dir": "~/.local/state/opencode-agent-unstuck",
+  "session-passes": 1,
+  "abort-after-blocks": 6,
   "phase": "main",
   "detectors": {
-    "identical-call": { "adviseAt": 2, "blockAt": 4 },
-    "read-stagnation": { "adviseAt": 12, "blockAt": 40 },
-    "repetition": { "adviseAt": 4096, "abortAt": 0 },
+    "identical-call": { "advise-at": 2, "block-at": 4 },
+    "read-stagnation": { "advise-at": 12, "block-at": 40 },
+    "repetition": { "advise-at": 4096, "abort-at": 0 },
     "restated": { "tuning": { "similarity": 0.9 } },
-    "answer-loop": { "abortAt": 0 },
+    "answer-loop": { "abort-at": 0 },
     "same-output": false
   }
 }
@@ -278,7 +280,7 @@ Decisions worth flagging, with the reason:
 | `zero-reasoning` | 3 steps | 3 steps, only after the provider has reported reasoning once | models with thinking disabled report `0` forever; judging that would fire on every step |
 | `action-cycle` | all periods | periods 2–8 | bounds cost per action; longer cycles are also caught by `identical-call` |
 | mid-stream repetition | `steer` by default, `cancel` optional | advisory, escalating to `abort` at 4096 characters | OpenCode exposes no stream cut, so abort is the only mechanism that reaches a bleeding step; advisory alone would be a promise the plugin cannot keep |
-| repeated-block fuse | — (no equivalent) | `abortAfterBlocks: 6` | a block is a tool error, and a blocked agent answers it by calling again; without a fuse the guard pays one model turn per refusal |
+| repeated-block fuse | — (no equivalent) | `abort-after-blocks: 6` | a block is a tool error, and a blocked agent answers it by calling again; without a fuse the guard pays one model turn per refusal |
 | restated reasoning | `maxThinkingSteps: 3`, any call | 3 steps, `verify*` exempt | acceptance work legitimately reasons about the same deliverable repeatedly |
 | repeated answers | — (no equivalent) | warn at 2 identical answers, abort at 5, gated on "no action" and an unchanged epoch | this failure has no call to refuse and no bleed inside a part, so a threshold is the only thing that can end it; the two gates are what keep it off ordinary conversation |
 | phrase-pool thresholds | 2048 / 0.6 / 4 | same numbers, exposed as `tuning` | the calibration was done on real bleeds; guessing different numbers here would be worse than reusing theirs |
@@ -295,10 +297,10 @@ Decisions worth flagging, with the reason:
 - `repetition` aborts by default, and an abort costs the current turn. The bar is a verbatim run of
   4096 characters, which no legitimate sample in the calibration corpus reached, but it is a real
   trade: a document that genuinely repeats a 4KB block (a fixture, a repeated table) will be cut.
-  Set `repetition.abortAt: 0` to keep the detector observational.
+  Set `repetition.abort-at: 0` to keep the detector observational.
 - `answer-loop` aborts too, at five identical answers. A session that legitimately says the same
   thing five times without touching the workspace — a test harness being asked for the same status
-  over and over — pays for it. `abortAt: 0` makes the rule advisory-only, and `minChars` (160) keeps
+  over and over — pays for it. `abort-at: 0` makes the rule advisory-only, and `min-chars` (160) keeps
   terse acknowledgements out of the count entirely.
 - Mid-stream detection is only as timely as the host's part updates. If a provider publishes a
   part's text once at the end of the step rather than while streaming, `repetition` still fires — it
@@ -325,7 +327,7 @@ Decisions worth flagging, with the reason:
 
 ```bash
 npm install
-npm run check      # typecheck + 126 tests
+npm run check      # typecheck + 127 tests
 npm test
 ```
 

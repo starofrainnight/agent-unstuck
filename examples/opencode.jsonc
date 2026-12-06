@@ -12,6 +12,6 @@
     // "agent-unstuck"
 
     // Or with inline options, which take precedence over the JSON config files:
-    // ["agent-unstuck", { "sessionPasses": 1 }]
+    // ["agent-unstuck", { "session-passes": 1 }]
   ]
 }

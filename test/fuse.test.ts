@@ -33,11 +33,11 @@ test("a session that keeps retrying a blocked call is aborted, not scolded forev
 })
 
 test("the fuse threshold is configurable, and 0 disables it", async () => {
-  const off = await createHarness({ config: { abortAfterBlocks: 0 } })
+  const off = await createHarness({ config: { "abort-after-blocks": 0 } })
   await retry(off, 12, "npm test")
   assert.equal(off.aborts.length, 0)
 
-  const late = await createHarness({ config: { abortAfterBlocks: 10 } })
+  const late = await createHarness({ config: { "abort-after-blocks": 10 } })
   await retry(late, 8, "npm test")
   assert.equal(late.aborts.length, 0, "eight blocks is still under ten")
 

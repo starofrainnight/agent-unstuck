@@ -16,55 +16,55 @@
   "allow": ["bash:*git status*", "bash:*git diff*", "bash:npm run build", "read:*docs/*"],
 
   "trace": true,
-  "traceDir": "~/.local/state/opencode-agent-unstuck",
+  "trace-dir": "~/.local/state/opencode-agent-unstuck",
 
   // Free passes: each one downgrades a block to a warning, once per session.
-  "sessionPasses": 0,
+  "session-passes": 0,
 
   // Consecutive blocks of the same action before the session is aborted.
   // `0` disables the fuse.
-  "abortAfterBlocks": 6,
+  "abort-after-blocks": 6,
 
   // `main`, `verify_1`, `fix_2` — anything starting with `verify` relaxes the
   // stagnation rules, because acceptance work re-reads the same deliverable.
   "phase": "main",
 
   "detectors": {
-    "identical-call": { "adviseAt": 2, "blockAt": 3 },
-    "action-cycle": { "adviseAt": 5, "blockAt": 6 },
-    "same-output": { "adviseAt": 3, "blockAt": 5 },
-    "repeat-test": { "adviseAt": 2, "blockAt": 3 },
-    "timeout-loop": { "adviseAt": 2, "blockAt": 3 },
-    "failure-streak": { "adviseAt": 3, "blockAt": 4 },
+    "identical-call": { "advise-at": 2, "block-at": 3 },
+    "action-cycle": { "advise-at": 5, "block-at": 6 },
+    "same-output": { "advise-at": 3, "block-at": 5 },
+    "repeat-test": { "advise-at": 2, "block-at": 3 },
+    "timeout-loop": { "advise-at": 2, "block-at": 3 },
+    "failure-streak": { "advise-at": 3, "block-at": 4 },
 
     // Reading eight files before the first edit is orientation; reading fifty-six
     // after it is stagnation.
     "read-stagnation": {
-      "adviseAt": 8,
-      "blockAt": 24,
-      "afterWrite": { "adviseAt": 20, "blockAt": 56 }
+      "advise-at": 8,
+      "block-at": 24,
+      "after-write": { "advise-at": 20, "block-at": 56 }
     },
 
-    "zero-reasoning": { "adviseAt": 3, "blockAt": 0 },
-    "truncation": { "adviseAt": 1, "blockAt": 0 },
+    "zero-reasoning": { "advise-at": 3, "block-at": 0 },
+    "truncation": { "advise-at": 1, "block-at": 0 },
 
     // Counted in characters of repetition, not in actions: advisory at 2048,
     // abort at 4096, because a step that never ends has no call to refuse.
     "repetition": {
-      "adviseAt": 2048,
-      "blockAt": 0,
-      "abortAt": 4096,
-      "tuning": { "maxPeriod": 512, "minSpanText": 256, "minSpanReasoning": 512 }
+      "advise-at": 2048,
+      "block-at": 0,
+      "abort-at": 4096,
+      "tuning": { "max-period": 512, "min-span-text": 256, "min-span-reasoning": 512 }
     },
 
-    "restated": { "adviseAt": 3, "blockAt": 0, "abortAt": 0 },
+    "restated": { "advise-at": 3, "block-at": 0, "abort-at": 0 },
 
     // Counted in answers: warn at the second identical one, abort at the fifth.
     "answer-loop": {
-      "adviseAt": 2,
-      "blockAt": 0,
-      "abortAt": 5,
-      "tuning": { "minChars": 160, "similarity": 0.85 }
+      "advise-at": 2,
+      "block-at": 0,
+      "abort-at": 5,
+      "tuning": { "min-chars": 160, "similarity": 0.85 }
     }
   }
 }

@@ -13,7 +13,7 @@ import { createHarness } from "./harness"
 
 test("the incident leaves an auditable trace and a readable report", async () => {
   const traceDir = mkdtempSync(join(tmpdir(), "agent-unstuck-trace-"))
-  const h = await createHarness({ config: { trace: true, traceDir } })
+  const h = await createHarness({ config: { trace: true, "trace-dir": traceDir } })
 
   for (let attempt = 0; attempt < 12; attempt++) {
     await h.call("bash", { command: "git status" }, { output: "clean" })

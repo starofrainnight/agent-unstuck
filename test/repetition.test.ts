@@ -76,7 +76,7 @@ test("a long legitimate document produces no verdict at all", async () => {
 
 test("reasoning must repeat twice as long as visible output before it counts", async () => {
   // Lower the reaction floor so the span requirement is what decides.
-  const short = { detectors: { repetition: { adviseAt: 64, abortAt: 0 } } }
+  const short = { detectors: { repetition: { "advise-at": 64, "abort-at": 0 } } }
 
   const text = await createHarness({ config: short })
   await streamText(text, "abcdefghij", 40)
@@ -105,7 +105,7 @@ test("a part rewritten from the start does not inherit its predecessor's repetit
 
 test("the advisory is issued once per repetition, not on every update", async () => {
   // Observation only, so the stream keeps growing past the abort threshold.
-  const h = await createHarness({ config: { detectors: { repetition: { abortAt: 0 } } } })
+  const h = await createHarness({ config: { detectors: { repetition: { "abort-at": 0 } } } })
   await streamText(h, "Go. ", 2000)
 
   const note = await h.systemPrompt()
@@ -123,7 +123,7 @@ test("repetition can be switched off without switching off the other rules", asy
 
 test("the abort is recorded with its evidence, not just announced", async () => {
   const traceDir = mkdtempSync(join(tmpdir(), "agent-unstuck-trace-"))
-  const h = await createHarness({ config: { trace: true, traceDir } })
+  const h = await createHarness({ config: { trace: true, "trace-dir": traceDir } })
 
   await streamText(h, "Go. ", 4000)
 

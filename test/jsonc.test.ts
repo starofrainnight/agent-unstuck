@@ -13,23 +13,23 @@ import { parseJsonc } from "../src/jsonc"
 test("comments and trailing commas are part of the format", () => {
   const text = `{
     // the detector the incident pointed at
-    "identical-call": { "blockAt": 3 }, /* tuned against the 381-call repro */
+    "identical-call": { "block-at": 3 }, /* tuned against the 381-call repro */
     "allow": [
       "bash:*git status*", // read-only, always safe
     ],
   }`
 
   assert.deepEqual(parseJsonc(text), {
-    "identical-call": { blockAt: 3 },
+    "identical-call": { "block-at": 3 },
     allow: ["bash:*git status*"],
   })
 })
 
 test("a comment marker inside a string is content, not a comment", () => {
-  const text = `{ "traceDir": "http://localhost:4096/trace", "note": "/* keep me */" }`
+  const text = `{ "trace-dir": "http://localhost:4096/trace", "note": "/* keep me */" }`
 
   assert.deepEqual(parseJsonc(text), {
-    traceDir: "http://localhost:4096/trace",
+    "trace-dir": "http://localhost:4096/trace",
     note: "/* keep me */",
   })
 })
