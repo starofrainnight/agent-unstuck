@@ -28,6 +28,9 @@
     "check": "npm run typecheck && npm test",
     "report": "node bin/agent-unstuck.mjs"
   },
+  "dependencies": {
+    "jsonc-parser": "^3.3.1"
+  },
   "peerDependencies": {
     "@opencode-ai/plugin": ">=1.1.0"
   },

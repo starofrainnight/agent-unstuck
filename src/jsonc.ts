@@ -1,136 +1,54 @@
 /**
  * A JSONC reader: JSON plus line comments, block comments and trailing commas.
  *
- * The configuration file is edited by hand, so it should accept the format the
- * rest of the OpenCode ecosystem uses. Node ships no JSONC parser and this
- * plugin has no runtime dependencies, so the narrowing happens here and
- * `JSON.parse` still does the parsing.
+ * The parsing itself is `jsonc-parser`, the parser VS Code uses for its own
+ * settings files: MIT, no transitive dependencies, and old enough to have met
+ * every awkward file an editor can produce. JSONC is a format, not a puzzle
+ * worth re-solving by hand.
  *
- * Comments and trailing commas are blanked rather than deleted, newlines
- * included. `JSON.parse` reports a character position, and a stripper that
- * shifts the text makes that position point at the wrong line — the position is
- * the only diagnostic an operator gets from a typo.
+ * What this module owns is the three decisions that are this plugin's, not the
+ * format's:
+ *
+ *   1. Trailing commas are allowed, matching the rest of the OpenCode config.
+ *   2. A file that holds nothing but comments is `{}` — an empty configuration,
+ *      not a syntax error.
+ *   3. A failure is reported as a line and a column. That position is the only
+ *      diagnostic an operator gets from a typo.
  */
+import { parse, printParseErrorCode, type ParseError } from "jsonc-parser"
 
-const QUOTE = 0x22
-const BACKSLASH = 0x5c
-const SLASH = 0x2f
-const STAR = 0x2a
-const NEWLINE = 0x0a
-const COMMA = 0x2c
-const SPACE = 0x20
-const TAB = 0x09
-const CARRIAGE_RETURN = 0x0d
-const CLOSE_BRACE = 0x7d
-const CLOSE_BRACKET = 0x5d
-
-/**
- * Parse JSONC. A file that holds nothing but comments is `{}` — an empty
- * configuration, not a syntax error.
- */
 export function parseJsonc(text: string): unknown {
+  // The parser reports a byte-order mark as `InvalidSymbol`. An editor that
+  // writes one has not made the file wrong, so it is removed, not complained
+  // about.
   const source = text.charCodeAt(0) === 0xfeff ? text.slice(1) : text
-  const json = blankTrailingCommas(blankComments(source))
+  const errors: ParseError[] = []
+  const value: unknown = parse(source, errors, {
+    allowTrailingComma: true,
+    allowEmptyContent: true,
+  })
 
-  if (json.trim() === "") return {}
-  return JSON.parse(json)
+  const [first] = errors
+  if (first) throw new SyntaxError(describe(source, first))
+  return value === undefined ? {} : value
 }
 
-/** Replace every comment with spaces, keeping the file's line structure. */
-function blankComments(source: string): string {
-  const chars = source.split("")
-  const length = chars.length
-  let index = 0
+function describe(source: string, error: ParseError): string {
+  const { line, column } = positionOf(source, error.offset)
+  return `${printParseErrorCode(error.error)} at line ${line}, column ${column}`
+}
 
-  while (index < length) {
-    const code = source.charCodeAt(index)
+/** Convert a UTF-16 offset into the 1-based line and column an editor shows. */
+function positionOf(source: string, offset: number): { line: number; column: number } {
+  let line = 1
+  let lineStart = 0
+  const limit = Math.min(offset, source.length)
 
-    if (code === QUOTE) {
-      index = skipString(source, index)
-      continue
+  for (let index = 0; index < limit; index++) {
+    if (source.charCodeAt(index) === 0x0a) {
+      line += 1
+      lineStart = index + 1
     }
-
-    if (code === SLASH && source.charCodeAt(index + 1) === SLASH) {
-      while (index < length && source.charCodeAt(index) !== NEWLINE) {
-        chars[index] = " "
-        index += 1
-      }
-      continue
-    }
-
-    if (code === SLASH && source.charCodeAt(index + 1) === STAR) {
-      const start = index
-      chars[index] = " "
-      chars[index + 1] = " "
-      index += 2
-      while (
-        index < length &&
-        !(source.charCodeAt(index) === STAR && source.charCodeAt(index + 1) === SLASH)
-      ) {
-        if (source.charCodeAt(index) !== NEWLINE) chars[index] = " "
-        index += 1
-      }
-      if (index >= length) {
-        throw new SyntaxError(`unterminated /* comment at position ${start}`)
-      }
-      chars[index] = " "
-      chars[index + 1] = " "
-      index += 2
-      continue
-    }
-
-    index += 1
   }
-
-  return chars.join("")
-}
-
-/** Replace a comma that is followed only by whitespace and `}` or `]`. */
-function blankTrailingCommas(text: string): string {
-  const chars = text.split("")
-  let index = 0
-
-  while (index < chars.length) {
-    const code = text.charCodeAt(index)
-
-    if (code === QUOTE) {
-      index = skipString(text, index)
-      continue
-    }
-
-    if (code === COMMA) {
-      let next = index + 1
-      while (next < chars.length && isSpace(text.charCodeAt(next))) next += 1
-      const after = text.charCodeAt(next)
-      if (after === CLOSE_BRACE || after === CLOSE_BRACKET) chars[index] = " "
-    }
-
-    index += 1
-  }
-
-  return chars.join("")
-}
-
-/**
- * Index just past the closing quote of the string that starts at `start`.
- *
- * An unterminated string stops at the end of input, because `JSON.parse` is the
- * authority on that error and has the better message.
- */
-function skipString(source: string, start: number): number {
-  let index = start + 1
-  while (index < source.length) {
-    const code = source.charCodeAt(index)
-    if (code === BACKSLASH) {
-      index += 2
-      continue
-    }
-    if (code === QUOTE) return index + 1
-    index += 1
-  }
-  return source.length
-}
-
-function isSpace(code: number): boolean {
-  return code === SPACE || code === TAB || code === NEWLINE || code === CARRIAGE_RETURN
+  return { line, column: limit - lineStart + 1 }
 }

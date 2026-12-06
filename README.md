@@ -49,7 +49,8 @@ unrelated work and are unaffected: the guard refuses repeats, not activity.
 
 ## Install
 
-Requires OpenCode 1.x (the `@opencode-ai/plugin` hook API). No runtime dependencies.
+Requires OpenCode 1.x (the `@opencode-ai/plugin` hook API). One runtime dependency: `jsonc-parser`,
+the JSONC parser VS Code uses (MIT, no dependencies of its own).
 
 **From a local checkout** — point the plugin array at the entry file:
 
@@ -61,10 +62,12 @@ Requires OpenCode 1.x (the `@opencode-ai/plugin` hook API). No runtime dependenc
 }
 ```
 
-A symlink into the config's plugin directory keeps a checkout live, which is what a working copy
-wants: edits and `git pull` take effect on the next start, with nothing to reinstall.
+Install the one dependency, then symlink the checkout into the config's plugin directory. A symlink
+is what a working copy wants: edits and `git pull` take effect on the next start, and only a changed
+dependency needs another `npm install`.
 
 ```bash
+cd /path/to/agent-unstuck && npm install --omit=dev
 ln -sfn /path/to/agent-unstuck ~/.config/opencode/plugins/agent-unstuck
 ```
 
@@ -322,7 +325,7 @@ Decisions worth flagging, with the reason:
 
 ```bash
 npm install
-npm run check      # typecheck + 123 tests
+npm run check      # typecheck + 126 tests
 npm test
 ```
 

@@ -110,6 +110,7 @@ tests, then pin what you learned there.
 
 ## Style
 
-- TypeScript, ES modules, no runtime dependencies (Node built-ins only).
+- TypeScript, ES modules. Node built-ins, plus exactly one runtime dependency, `jsonc-parser`; a
+  second one needs an argument for what it buys that the first did not.
 - Comments explain the reason for a decision, not a restatement of the code.
 - Keep `src/` free of `any` unless a hook signature forces it.

@@ -154,19 +154,23 @@ detectors worked, and every content rule stayed silent:
 `test/host-contract.test.ts` pins all three. The general lesson is in `AGENTS.md`: a hook signature
 is not a contract; a logged session is.
 
-## The config file, and why it is parsed here
+## The config file, and the parser it borrows
 
-The file is `agent-unstuck.jsonc`. Three constraints decide its shape:
+The file is `agent-unstuck.jsonc`. Two constraints decide its shape:
 
 1. **An operator edits it by hand**, so it accepts comments and trailing commas, as the rest of the
    OpenCode configuration does. A threshold that cannot say why it was changed gets changed back.
-2. **The plugin has no runtime dependencies** (`AGENTS.md`), and Node ships no JSONC parser. So
-   `src/jsonc.ts` narrows the format — comments and trailing commas become spaces — and `JSON.parse`
-   still does the parsing. The name lives in `src/paths.ts` because the advice a blocked agent
-   receives quotes it, and the detector layer may not import the loader.
-3. **The narrowing must not move the text.** A stripper that deletes characters makes the position
-   `JSON.parse` reports point at the wrong line, and that position is the only diagnostic a typo
-   gets.
+2. **Node parses no JSONC**, and a configuration format is not worth hand-writing a scanner for.
+   `jsonc-parser` does the parsing — the parser VS Code runs on its own settings, MIT, no
+   dependencies of its own — and it is the plugin's only runtime dependency (`AGENTS.md`). A
+   hand-written scanner was the earlier answer: 136 lines, and three of them existed for the
+   byte-order mark, escaped quotes and comment markers inside strings. That is a dependency worth
+   paying for.
+
+`src/jsonc.ts` keeps the decisions that are the plugin's rather than the format's: trailing commas
+allowed, a file of comments alone is `{}`, and a failure is reported as a line and a column. The
+name lives in `src/paths.ts` because the advice a blocked agent receives quotes it, and the
+detector layer may not import the loader.
 
 The file has exactly one name. An earlier release also read `unstuck.json`, and that fallback was
 dropped: two paths give two answers to "which file is it using?", and the fallback bought nothing
