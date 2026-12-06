@@ -49,8 +49,8 @@ unrelated work and are unaffected: the guard refuses repeats, not activity.
 
 ## Install
 
-Requires OpenCode 1.x (the `@opencode-ai/plugin` hook API). One runtime dependency: `jsonc-parser`,
-the JSONC parser VS Code uses (MIT, no dependencies of its own).
+Requires OpenCode 1.x (the `@opencode-ai/plugin` hook API). Runtime dependencies are listed in
+`package.json` — today `jsonc-parser`, the parser VS Code runs on its own settings.
 
 **From a local checkout** — point the plugin array at the entry file:
 
@@ -62,8 +62,8 @@ the JSONC parser VS Code uses (MIT, no dependencies of its own).
 }
 ```
 
-Install the one dependency, then symlink the checkout into the config's plugin directory. A symlink
-is what a working copy wants: edits and `git pull` take effect on the next start, and only a changed
+Install the dependencies, then symlink the checkout into the config's plugin directory. A symlink is
+what a working copy wants: edits and `git pull` take effect on the next start, and only a changed
 dependency needs another `npm install`.
 
 ```bash

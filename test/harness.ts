@@ -71,8 +71,13 @@ export async function createHarness(options: HarnessOptions = {}): Promise<Harne
     options.rawConfig ?? JSON.stringify({ trace: false, ...options.config }),
   )
 
+  // The plugin trusts `XDG_*` to say where config and traces live. Left at the
+  // host's value, a test that falls back to defaults — a malformed config file
+  // is the case — writes into the operator's real state directory.
+  const isolation = { XDG_CONFIG_HOME: directory, XDG_STATE_HOME: directory }
+
   const saved: Record<string, string | undefined> = {}
-  for (const [key, value] of Object.entries(options.env ?? {})) {
+  for (const [key, value] of Object.entries({ ...isolation, ...options.env })) {
     saved[key] = process.env[key]
     if (value === undefined) delete process.env[key]
     else process.env[key] = value

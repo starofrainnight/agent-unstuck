@@ -164,12 +164,12 @@ The file is `agent-unstuck.jsonc`. Two constraints decide its shape:
    `advise-at` on disk. OpenCode's own config is not the model for that (its keys are snake_case,
    with a few camelCase stragglers); the model is one spelling inside one file, which is also a
    spelling the TypeScript fields cannot be mistaken for.
-2. **Node parses no JSONC**, and a configuration format is not worth hand-writing a scanner for.
-   `jsonc-parser` does the parsing — the parser VS Code runs on its own settings, MIT, no
-   dependencies of its own — and it is the plugin's only runtime dependency (`AGENTS.md`). A
-   hand-written scanner was the earlier answer: 136 lines, and three of them existed for the
-   byte-order mark, escaped quotes and comment markers inside strings. That is a dependency worth
-   paying for.
+2. **Node parses no JSONC**, and a configuration format is not worth a scanner of our own.
+   `jsonc-parser` parses it — the parser VS Code runs on its own settings, MIT, no dependencies of
+   its own. A hand-written scanner was the earlier answer: 136 lines, three of them for the
+   byte-order mark, escaped quotes and comment markers inside strings, each one a bug we would have
+   kept fixing. Dependencies are taken wherever a library is better maintained than the code it
+   replaces (`AGENTS.md`); this was the first case, and the cost is one `npm install`.
 
 `src/jsonc.ts` keeps the decisions that are the plugin's rather than the format's: trailing commas
 allowed, a file of comments alone is `{}`, and a failure is reported as a line and a column. The

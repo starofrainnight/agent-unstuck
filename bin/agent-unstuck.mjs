@@ -12,29 +12,59 @@
 import { existsSync, readFileSync, readdirSync } from "node:fs"
 import { homedir } from "node:os"
 import { join } from "node:path"
+import { parseArgs } from "node:util"
+
+const USAGE =
+  "usage: agent-unstuck [list] | agent-unstuck report <sessionID> [--dir <path>] [--json]"
 
 function defaultDir() {
   const stateHome = process.env.XDG_STATE_HOME || join(homedir(), ".local", "state")
   return join(stateHome, "opencode-agent-unstuck")
 }
 
-function parseArgs(argv) {
+/**
+ * Flags come from `node:util.parseArgs`, the built-in for exactly this, rather
+ * than a loop over `argv`: a hand-written loop re-learns its edge cases one bug
+ * at a time — a missing value, `--`, an option after a positional.
+ */
+function readArgs(argv) {
   const result = { command: "list", session: "", dir: defaultDir(), json: false }
-  const rest = []
-  for (let i = 0; i < argv.length; i++) {
-    const arg = argv[i]
-    if (arg === "--dir") result.dir = argv[++i] ?? result.dir
-    else if (arg === "--json") result.json = true
-    else if (arg === "-h" || arg === "--help") result.command = "help"
-    else rest.push(arg)
+
+  let parsed
+  try {
+    parsed = parseArgs({
+      args: argv,
+      allowPositionals: true,
+      options: {
+        dir: { type: "string" },
+        json: { type: "boolean" },
+        help: { type: "boolean", short: "h" },
+      },
+    })
+  } catch (error) {
+    // `parseArgs` rejects a missing value (`--dir` with nothing after it) and an
+    // unknown option; both are the operator's typo, and both print the usage.
+    return { ...result, command: "usage", session: String(error?.message ?? error) }
   }
-  if (rest[0] === "report") {
+
+  if (parsed.values.dir !== undefined) result.dir = parsed.values.dir
+  if (parsed.values.json) result.json = true
+
+  const [verb, session] = parsed.positionals
+  if (verb === "report" && session) {
     result.command = "report"
-    result.session = rest[1] ?? ""
-  } else if (rest[0] && rest[0] !== "list") {
+    result.session = session
+  } else if (verb === "report") {
+    result.command = "usage"
+    result.session = "report needs a session id"
+  } else if (verb && verb !== "list") {
     result.command = "error"
-    result.session = rest[0]
+    result.session = verb
   }
+  // `--help` wins over whatever else was typed; it is the one thing a lost
+  // operator reaches for.
+  if (parsed.values.help) result.command = "help"
+
   return result
 }
 
@@ -161,12 +191,16 @@ function printReport(sessions, sessionID, asJson) {
   }
 }
 
-const args = parseArgs(process.argv.slice(2))
+const args = readArgs(process.argv.slice(2))
 if (args.command === "help") {
-  console.log("usage: agent-unstuck [list] | agent-unstuck report <sessionID> [--dir <path>] [--json]")
+  console.log(USAGE)
+} else if (args.command === "usage") {
+  console.error(args.session)
+  console.error(USAGE)
+  process.exitCode = 2
 } else if (args.command === "error") {
-  console.error(`unknown command: ${args.session}`)
-  console.error("usage: agent-unstuck [list] | agent-unstuck report <sessionID> [--dir <path>] [--json]")
+  console.error(`unknown command or option: ${args.session}`)
+  console.error(USAGE)
   process.exitCode = 2
 } else {
   const sessions = readSessions(args.dir)

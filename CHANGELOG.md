@@ -22,8 +22,7 @@ reasoning behind an observable change stays in [docs/design.md](docs/design.md).
 - The phase value is written `verify-1` / `fix-2`; the parser matches by prefix, so the old
   underscore spelling still works.
 - Configuration files accept comments and trailing commas.
-- JSONC is parsed by `jsonc-parser`, the plugin's only runtime dependency; a checkout needs
-  `npm install`.
+- JSONC is parsed by `jsonc-parser`; a checkout needs `npm install`.
 - Environment variables are prefixed `AGENT_UNSTUCK_`.
 - The report CLI is `agent-unstuck`, not `unstuck`.
 - The trace directory defaults to `opencode-agent-unstuck`.

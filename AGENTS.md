@@ -111,7 +111,13 @@ tests, then pin what you learned there.
 ## Style
 
 - Config names are kebab-case — keys, detector ids, phase values; TypeScript fields stay camelCase.
-- TypeScript, ES modules. Node built-ins, plus exactly one runtime dependency, `jsonc-parser`; a
-  second one needs an argument for what it buys that the first did not.
+- TypeScript, ES modules. Runtime dependencies are ordinary npm dependencies: add one whenever a
+  maintained, widely used library does the job better than the code we would own. The feature is
+  the work, not the parser, the glob matcher or the diff.
+- Write a piece by hand only when no library fits, or when its performance cannot be fixed
+  upstream — and say which in a comment, so the next reader does not "fix" it back into a
+  dependency.
+- A new dependency must be maintained and permissively licensed (MIT, ISC, Apache-2.0), and must
+  not drag in a tree of its own for one function.
 - Comments explain the reason for a decision, not a restatement of the code.
 - Keep `src/` free of `any` unless a hook signature forces it.

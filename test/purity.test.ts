@@ -81,10 +81,15 @@ test("the detector runtime graph imports no host module", () => {
   assert.ok(seen.size >= 8, "the walk must have visited the detector graph")
 })
 
-test("the content primitives are self-contained", () => {
-  const source = readFileSync(join(ROOT, "src", "content.ts"), "utf8")
-  assert.deepEqual(valueImports(join(ROOT, "src", "content.ts")), [])
-  assert.ok(!/^\s*import\s/m.test(source), "content.ts imports nothing at all")
+test("the content primitives stay independent of the host", () => {
+  // A library is welcome here: the policy is "do not hand-write what npm already
+  // maintains" (`AGENTS.md`), and a pure function package does not make the
+  // primitives less replayable. What would is `node:*` or the OpenCode SDK.
+  const host = valueImports(join(ROOT, "src", "content.ts")).filter(
+    (spec) => spec.startsWith("node:") || spec.startsWith("@opencode-ai/"),
+  )
+
+  assert.deepEqual(host, [], "the content primitives must run without a host")
 })
 
 test("no detector throws: a verdict is a return value, not an exception", () => {
