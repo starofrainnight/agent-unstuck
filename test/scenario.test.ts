@@ -161,8 +161,51 @@ test("silent commands are not one repeated answer", async () => {
     "printf 'echo run' > probe2_test.sh",
     "printf 'echo run' > probe3_test.sh",
   ]) {
-    const result = await h.call("bash", { command }, { output: "(no output)" })
+    const result = await h.call("bash", { command }, {
+      output: "(no output)",
+      metadata: { output: "(no output)", exit: 0, truncated: false },
+    })
     assert.equal(result.blocked, false, `${command} was stopped`)
     assert.doesNotMatch(result.output, /same output/, `${command} drew a same-output note`)
+  }
+})
+
+test("two identical oversized outputs are one answer", async () => {
+  /*
+   * `check0.py` / `check1.py` normalize to one key, so `identical-call` would
+   * answer first, and a truncated capture draws the `truncation` advisory on
+   * every call, which outranks this one. Both are switched off: the question
+   * here is the identity of an oversized answer, and the commands are genuinely
+   * different so nothing else has a claim on the call.
+   */
+  const h = await createHarness({
+    config: { detectors: { "identical-call": false, truncation: false } },
+  })
+
+  /*
+   * Measured on the live host: past the capture limit the display string is
+   * only `...output truncated... Full output saved to: <path>`, and the path
+   * carries a per-call id. Hashing that rendering gave every oversized answer a
+   * unique identity, so the detector was blind exactly where outputs were too
+   * long to compare by eye. The payload (`metadata.output`) is what the command
+   * printed, and it is the same for the same failure.
+   */
+  const captured = `${"building package github.com/example/project/internal/backend\n".repeat(600)}`
+
+  // Four calls: the fourth is the first one whose window already holds three
+  // identical captures, which is what `advise-at: 3` counts.
+  for (let round = 0; round < 4; round += 1) {
+    const result = await h.call(
+      "bash",
+      { command: ["go run ./cmd/probe", "python3 tools/probe.py", "./probe.sh", "make verify"][round]! },
+      {
+        output: `...output truncated...\n\nFull output saved to: /home/sorn/.local/share/opencode/tool-output/tool_${round}AAA\n\n`,
+        metadata: { output: captured, exit: 0, truncated: true, outputPath: `/home/sorn/.local/share/opencode/tool-output/tool_${round}AAA` },
+      },
+    )
+    assert.equal(result.blocked, false, `round ${round} was stopped at an advisory threshold`)
+    if (round === 3) {
+      assert.match(result.output, /same output/, "the third identical capture drew no note")
+    }
   }
 })

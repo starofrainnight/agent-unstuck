@@ -172,6 +172,26 @@ export function hashOutput(text: string): string {
 }
 
 /**
+ * The identity of an answer, as opposed to the identity of its text.
+ *
+ * Text alone is not enough to say "the same answer came back": the exit code
+ * separates a pass from a failure that printed the same words, and a truncated
+ * capture is a prefix — two different long outputs can share it, so a prefix
+ * must never equal the full output it was cut from. Both facts are structural
+ * (they arrive in metadata), which is why they are part of the hash rather than
+ * something the detector guesses from the string.
+ */
+export function hashAnswer(answer: {
+  output: string
+  exitCode: number | null
+  truncated: boolean
+}): string {
+  if (!answer.output) return ""
+  const body = hashOutput(answer.output)
+  return shortHash(`${answer.truncated ? "cut" : "full"}\u0000${answer.exitCode ?? "?"}\u0000${body}`)
+}
+
+/**
  * Model-authored prose. It varies freely between otherwise identical actions
  * and must never contribute to an action's identity.
  */

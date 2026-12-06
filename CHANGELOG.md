@@ -12,6 +12,16 @@ operator reads, or the severity a repeat now produces. One line each. Refactors,
 documentation edits are not entries — they are commits, and `git log` is where they belong. The
 reasoning behind an observable change stays in [docs/design.md](docs/design.md).
 
+## [0.4.2] - 2026-12-06
+
+### Fixed
+
+- `same-output` reads an answer from the tool's `metadata.output` payload instead of the rendered
+  display string, so outputs past the capture limit are compared; the rendering holds only a
+  truncation note and a per-call path, which made every oversized answer look new.
+- An answer's identity includes the exit code and the truncation flag, so a failure that prints the
+  same words as a pass, and a cut capture, are not counted as the same answer.
+
 ## [0.4.1] - 2026-12-06
 
 ### Fixed

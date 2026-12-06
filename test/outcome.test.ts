@@ -37,10 +37,32 @@ test("timeouts are recognized from metadata and from text", () => {
 
 test("the host's placeholder for silence is silence, not an answer", () => {
   // Measured on the live host: a bash call that prints nothing arrives as this
-  // exact string. Hashing it made three unrelated silent commands look like one
-  // answer repeated, so it is emptied here and keeps the empty-output guard in
-  // `same-output` working.
-  assert.equal(readOutcome({ output: "(no output)" }).output, "")
-  assert.equal(readOutcome({ output: "" }).output, "")
-  assert.equal(readOutcome({ output: "read it" }).output, "read it")
+  // exact string, in both channels, with a numeric exit beside it. Hashing it
+  // made three unrelated silent commands look like one answer repeated, so it is
+  // emptied here and keeps the empty-output guard in `same-output` working.
+  assert.equal(readOutcome({ output: "(no output)", metadata: { exit: 0 } }).output, "")
+  assert.equal(readOutcome({ output: "", metadata: { exit: 0 } }).output, "")
+  assert.equal(readOutcome({ output: "read it", metadata: { exit: 0 } }).output, "read it")
+})
+
+test("a tool that answers with the placeholder is left alone", () => {
+  // Only the shell tool builds that string, and a shell result always carries a
+  // numeric exit. A differently shaped payload that happens to read the same is
+  // some tool's own answer and must keep its identity — otherwise a wrapper
+  // tool that literally answers `(no output)` would be invisible to the guard.
+  const wrapper = readOutcome({ output: "(no output)", metadata: { kind: "text" } })
+  assert.equal(wrapper.output, "(no output)")
+})
+
+test("the payload is preferred over the display rendering", () => {
+  // Measured: for an oversized capture the display string is only
+  // `...output truncated... Full output saved to: <path>`, and that path holds a
+  // per-call id. The payload is the capture itself.
+  const outcome = readOutcome({
+    output: "...output truncated...\n\nFull output saved to: /tmp/tool_AAA",
+    metadata: { output: "the real capture", exit: 0, truncated: true, outputPath: "/tmp/x" },
+  })
+  assert.equal(outcome.output, "the real capture")
+  assert.equal(outcome.truncated, true)
+  assert.equal(readOutcome({ output: "plain", metadata: { exit: 0 } }).truncated, false)
 })

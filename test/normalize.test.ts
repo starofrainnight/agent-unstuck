@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import { test } from "node:test"
-import { normalizeCall, normalizeCommand, normalizeOutput } from "../src/normalize"
+import { hashAnswer, normalizeCall, normalizeCommand, normalizeOutput } from "../src/normalize"
 
 /**
  * Normalization is the difference between a guard and a guard-shaped decoration:
@@ -88,4 +88,28 @@ test("compiler source gutters are stripped", () => {
     normalizeOutput("  172 |   return x;\n      |          ^"),
     normalizeOutput("   4 |   return x;\n      |          ^"),
   )
+})
+
+test("an answer's identity carries the facts the text cannot", () => {
+  const text = "FAIL: TestHeader (0.12s)"
+  const pass = hashAnswer({ output: text, exitCode: 0, truncated: false })
+  const fail = hashAnswer({ output: text, exitCode: 1, truncated: false })
+
+  // Same words, different verdict: a passing run is not the failed one repeated.
+  assert.notEqual(pass, fail)
+  assert.equal(pass, hashAnswer({ output: text, exitCode: 0, truncated: false }))
+})
+
+test("a cut capture is not the full output it was cut from", () => {
+  const text = "building package"
+  assert.notEqual(
+    hashAnswer({ output: text, exitCode: 0, truncated: true }),
+    hashAnswer({ output: text, exitCode: 0, truncated: false }),
+  )
+})
+
+test("an empty answer has no identity at all", () => {
+  // `same-output` reads this as "nothing was returned" and stays quiet; a hash of
+  // the empty string would turn silence back into an answer to compare.
+  assert.equal(hashAnswer({ output: "", exitCode: 0, truncated: false }), "")
 })

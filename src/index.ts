@@ -4,7 +4,7 @@ import type { ContentTrack } from "./content"
 import { evaluate, strongest } from "./detect"
 import { BEFORE_DETECTORS } from "./detectors"
 import { isProductive } from "./intent"
-import { hashOutput } from "./normalize"
+import { hashAnswer } from "./normalize"
 import { readOutcome } from "./outcome"
 import { BLOCK_PREFIX } from "./paths"
 import { applyMutation, buildRecord, createMutationTracker } from "./record"
@@ -265,7 +265,14 @@ export const UnstuckPlugin: Plugin = async (ctx, options = {}) => {
          * verdict about an edit's ack. The identity of a write is the bytes it
          * changed, which `applyMutation` measures above; its ack says nothing.
          */
-        record.outputHash = record.intent === "write" ? "" : hashOutput(outcome.output)
+        /*
+         * The identity is an answer, not a string: the exit code and the
+         * truncation flag are part of it, because a failure that printed the
+         * same words is not the same answer and a cut capture is a prefix of
+         * an unknown length. Both come from metadata, so nothing is inferred
+         * from the text here beyond the text itself.
+         */
+        record.outputHash = record.intent === "write" ? "" : hashAnswer(outcome)
 
         if (record.mutated) state.bumpEpoch()
         if (record.ok && isProductive(record.intent)) state.everWrote = true

@@ -283,6 +283,7 @@ Decisions worth flagging, with the reason:
 |---|---|---|---|
 | `identical-call` counting | strictly consecutive runs | occurrences in the last 12 actions | inserting a no-op write between identical calls is itself the evasion |
 | `same-output` counting | 5 consecutive identical outputs | 5 identical outputs in a window, from ≥2 distinct commands | real loops interleave probe creation with probe execution |
+| `same-output` identity | output text | text + exit code + truncation flag, captured from `metadata.output` | a failure that printed the same words is not the pass it is compared against, and the rendered form of a cut capture carries a per-call path |
 | `read-stagnation` | warn at 8 / 20 | warn at 8 / 20, stop at 24 / 56 | reading 8 files before the first edit is normal orientation; blocking there would be a false positive |
 | `failure-streak` scope | all commands | `setup` exempt | a flaky registry retry is not thrash; output and timeout detectors still apply |
 | `zero-reasoning` | 3 steps | 3 steps, only after the provider has reported reasoning once | models with thinking disabled report `0` forever; judging that would fire on every step |

@@ -67,6 +67,16 @@ reaches the model at the moment the mistake is visible.
 bodies, drops temp paths. Output identity strips line numbers, gutters, timings and addresses.
 Model prose (`description`) never contributes to identity.
 
+An answer's identity is not just its text. `hashAnswer` folds in the exit code and the truncation
+flag, both of which arrive in metadata: a failure that printed the same words is not the pass it is
+compared against, and a cut capture is a prefix of unknown length that must not equal the full
+output. The text itself is read from the tool's `metadata.output` when the payload has the shell
+shape, because the display channel renders an oversized capture as `...output truncated... Full
+output saved to: <path>` and that path is unique per call — hashing the rendering made every
+oversized answer look new. Silence is the one thing with no structured signal: the host collapses
+`""` and `undefined` into one literal before any plugin runs, so that literal is mapped to an empty
+answer, but only for the shell shape that produces it.
+
 **Anchor** — `src/state.ts` and `src/record.ts`. The workspace generation (`epoch`) is the single
 progress anchor; it advances only on verified content change, so "same epoch" means "same bytes
 under test". Every counter either filters on the epoch or resets with it.
